@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="CLAUDE.md" />
+    <File Path="Directory.Build.Props" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/IMPLEMENTATION_PLAN.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/DungeonCrawler.Console/DungeonCrawler.Console.csproj" />
+    <Project Path="src/DungeonCrawler/DungeonCrawler.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DungeonCrawler.Benchmarks/DungeonCrawler.Benchmarks.csproj" />
+    <Project Path="tests/DungeonCrawler.Tests/DungeonCrawler.Tests.csproj" />
+  </Folder>
+</Solution>

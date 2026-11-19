@@ -14,7 +14,7 @@ The code is written as production code. The focus is on design: program structur
 
 ## Phase 1 — Requirements and Planning
 
-**Status: in progress** (awaiting user confirmation of completion).
+**Status: complete**
 
 All items in this section were **confirmed** by the user unless marked as an assumption or open question.
 
@@ -113,9 +113,56 @@ Class names above are working names; final naming is agreed when implemented.
 - [x] Tech stack agreed
 - [x] Documentation written
 - [x] Stub projects, test and benchmark created
-- [ ] Build/test verified on the .NET 10 GA SDK (user to install)
-- [ ] User declares Phase 1 complete
+- [x] Build/test verified on the .NET 10 GA SDK 
+- [x] User declares Phase 1 complete
 
 ### Open Questions / Unresolved
 
 1. **Next phase scope:** to be agreed at the start of the next session. Not planned in advance by design.
+
+---
+
+## Phase 2 — Simple Solution Implementation
+
+**Status: in progress.**
+
+### Scope (confirmed)
+
+**Step 1 — Implementation** (then pause for user review):
+- Library: `Crawler`, `UrlNormalizer`, `ScopeFilter`, `LinkExtractor`, `CompletionCheck`, `ErrorHandler` (no-op), `CrawlResult` — per Phase 1 requirements.
+- `Crawler` receives an `HttpClient` from outside (so tests can control the timeout and target a local server).
+- Console host: argument validation, printing results, exit codes.
+- Manual smoke run against a public website.
+
+**Step 2 — Tests:**
+- New project `tests/DungeonCrawler.TestCore`: shared test code (local Kestrel server via `Microsoft.AspNetCore.App` framework reference), referenced by tests and benchmarks.
+- Trial of a local Kestrel server on `127.0.0.1:0` serving test pages per path; user decides afterwards whether to keep this approach.
+- The tests in this phase are **temporary**; they will be replaced in future phases.
+
+**Step 3 — Benchmark** (after the Kestrel decision): crawl of a single empty page (no links) served by local Kestrel.
+
+Out of scope: concurrency, new features.
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| Testing without real websites via a local Kestrel server (accepted after trial) | Exercises real HTTP behaviour (status codes, content type, redirects) without extra production abstractions. Alternatives considered: `IPageRetriever` interface + NSubstitute; fake `HttpMessageHandler`; `HttpListener` (rejected: on Windows uses http.sys, may need admin rights). |
+| Shared test project named `DungeonCrawler.TestCore` | `.Testing` too easily confused with `.Tests` |
+| External dependencies are minimized to limit complexity, not forbidden | Clarified by user |
+| No class fields where avoidable; use private get-only auto-properties | User coding convention (added to `CLAUDE.md` with user authorization) |
+| `Crawler` takes its collaborators via constructor (concrete classes, no interfaces); `ScopeFilter` is created per crawl from the start URL | Simplest wiring; the console host composes the objects |
+| Library folder layout (namespaces match folders): `Crawler.cs` at the root; `Models/` (CrawlResult), `Filters/` (ScopeFilter), `Normalizers/` (UrlNormalizer), `PageParsers/` (LinkExtractor), `StopConditions/` (CompletionCheck), `ErrorHandlers/` (ErrorHandler) | Each folder will hold future implementations of that component. No interfaces and no renames yet (user decision). Overrides the "flat folder structure" convention in `CLAUDE.md` (`CLAUDE.md` updated with user authorization). |
+| Comments describing a type or member: only where needed, as XML doc comments that always include `<summary>` (plus `<param>`/`<returns>`). Other comments inside code are allowed where needed. | User coding convention (added to `CLAUDE.md` with user authorization) |
+| The 10 s timeout is set by the caller on the `HttpClient` (console host), not inside `Crawler` | Tests can use their own timeout |
+
+### Progress
+
+- [x] Step 1 — implementation. Build clean except IDE0060 on the no-op `ErrorHandler` (expected for a stub). Smoke run against a public website: 100 pages (stopped by the page limit), ~15 s, no out-of-scope URLs visited, exit code 0. Invalid arguments print usage and exit with 1.
+- [x] Step 1 — user review
+- [x] Step 2 — `tests/DungeonCrawler.TestCore`: `TestWebServer` (Kestrel on `127.0.0.1:0`, one server per test) and route helpers on `IEndpointRouteBuilder` in `EndpointRouteBuilderExtensions` (`MapContent`, `MapHtml`, `MapStatusCode`, `MapRedirect`, `MapDelayedHtml`).
+- [x] Step 2 — temporary tests in `tests/DungeonCrawler.Tests` (55, passing). They will be replaced in future phases; their naming is not final. NSubstitute is not used yet.
+- [x] Step 2 — Kestrel decision: user accepted the local Kestrel server approach.
+- [x] Step 3 — benchmark: `CrawlerBenchmarks.CrawlEmptyPageAsync` crawls a single empty page on a local Kestrel server (started in `[GlobalSetup]`). Short-job run: ~48 µs mean, ~3.8 KB allocated.
+- [ ] User declares Phase 2 complete
+

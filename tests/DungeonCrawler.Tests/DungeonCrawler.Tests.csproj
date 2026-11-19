@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DungeonCrawler\DungeonCrawler.csproj" />
+    <ProjectReference Include="..\DungeonCrawler.TestCore\DungeonCrawler.TestCore.csproj" />
   </ItemGroup>
 
 </Project>

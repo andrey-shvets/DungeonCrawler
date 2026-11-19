@@ -40,7 +40,9 @@ tests/                            ← test and benchmark projects
 ## Coding Conventions
 
 - Follow `.editorconfig`; it is the authority on code style (e.g. `var` everywhere).
-- One class per file; flat folder structure inside a project until there is a reason for subfolders.
+- One class per file; group classes into folders by component type, with namespaces matching folders.
+- No class fields where avoidable; use private get-only auto-properties.
+- Comments describing a type or member: only where needed, as XML doc comments that always include `<summary>` (plus `<param>`/`<returns>`). Other comments inside code are allowed where needed.
 - File-scoped namespaces; `using` directives outside (before) the namespace declaration.
 - Classes `sealed` by default.
 - Async methods: `Async` suffix, `CancellationToken` as the last parameter.

@@ -18,7 +18,7 @@ public static class CrawlerBuilderExtensions
             CrawlerBuilder.Configure()
                 .WithUrlFilter(new ScopeFilter())
                 .WithUrlNormalizer(new UrlNormalizer())
-                .WithLinkExtractor(new LinkExtractor())
+                .WithLinkExtractor(new RegexLinkExtractor())
                 .WithCompletionCheck(new CompletionCheck())
                 .WithErrorHandler(new ErrorHandler())
                 .Build();

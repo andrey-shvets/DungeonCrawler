@@ -232,6 +232,11 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | `ScopeFilter` receives the raw (not normalized) link `Uri` | Current behaviour, kept by user decision |
 | `ScopeFilter` guards: `ArgumentNullException` for null URL or context, `ArgumentException` for a relative URL | Same contract as `UrlNormalizer` |
 | Bug fix: `ScopeFilter` treats a URL on its scheme's default port and a URL on a non-default port as different sites (`http://host:443` vs `https://host`, `https://host:80` vs `http://host`) | Previously allowed because the port numbers matched; requirement 2: a non-default port is a different site |
+| `RegexLinkExtractor` guards: `ArgumentNullException` for null HTML or page URL, `ArgumentException` for a relative page URL; thrown when `Extract` is called, not on enumeration | Same contract as `UrlNormalizer`; the iterator is in a private method so the checks run eagerly |
+| Bug fix: `RegexLinkExtractor` matches `href` only as a whole attribute name | `<a data-href="/x" href="/a">` returned `/x`; the regex now requires whitespace before `href` |
+| `RegexLinkExtractor` ignores `<base href>`; relative links resolve against the page URL | Phase 1 decision, pinned by a test |
+| Known regex limitations kept as skipped tests: anchors inside HTML comments are extracted; a `>` inside an earlier quoted attribute value hides the link | User decision; kept for future development |
+| Link order is not tested in `RegexLinkExtractorTests` | Requirement 8 (first-seen order) is produced by `Crawler`; covered in the `Crawler` tests |
 | An empty query (`/a?`) is kept, not removed | RFC 3986 §6.2.3 / RFC 9110 §4.2.3 do not license removing an empty query; `/a?` and `/a` are different request targets |
 | `With…` methods throw `ArgumentNullException` on null; repeated calls: last value wins | |
 | `BuildDefault()` returns a ready `Crawler` with the standard components; it lives in a separate extensions class | User decision |
@@ -246,4 +251,6 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 - [x] Builder: interfaces extracted, `CrawlContext` added, `ScopeFilter` made stateless, `Crawler` owns its `HttpClient` (5 s timeout exposed as `Crawler.RequestTimeout`), `CrawlerBuilder` + `CrawlerBuilderExtensions.BuildDefault()`; console host, benchmark and `DELETETests` switched to the builder. Build clean (0 warnings), 55 tests pass, smoke run: 100 pages, none out of scope, exit code 0
 - [x] `UrlNormalizer`: guards added; 30 tests (84 cases with parameters) in `UrlNormalizerTests`; hex-case bug found and fixed. Reviewed by user
 - [x] Test helper `CrawlContextBuilder` (`tests/DungeonCrawler.Tests/Utils/`): `Configure()`, `WithStartUrl`, `Build()`, static `BuildDefault()` with `DefaultStartUrl` = `https://carlme.example.com/`
-- [ ] `ScopeFilter`: 15 tests (18 cases) in `ScopeFilterTests`; guards added (null URL/context, relative URL); port bug found and fixed. Awaiting user review- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written
+- [x] `ScopeFilter`: 15 tests (18 cases) in `ScopeFilterTests`; guards added (null URL/context, relative URL); port bug found and fixed. Reviewed by user
+- [x] `RegexLinkExtractor` (renamed from `LinkExtractor` by the user): 24 tests (41 cases) in `RegexLinkExtractorTests`, 2 of them skipped as known limitations; eager guards added (null HTML/page URL, relative page URL); `data-href` bug found and fixed
+- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written

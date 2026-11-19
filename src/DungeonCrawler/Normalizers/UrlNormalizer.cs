@@ -4,13 +4,10 @@ namespace DungeonCrawler.Normalizers;
 
 public sealed partial class UrlNormalizer : IUrlNormalizer
 {
+    /// <inheritdoc/>
     public string Normalize(Uri url) => GetComponents(url, UriComponents.HttpRequestUrl);
 
-    /// <summary>
-    /// Builds the identity used for the visited check.
-    /// </summary>
-    /// <param name="url">The URL to build the identity for.</param>
-    /// <returns>Same as <see cref="Normalize"/>, but without the scheme, so http and https are the same page.</returns>
+    /// <inheritdoc/>
     public string ToVisitedKey(Uri url) => GetComponents(url, UriComponents.Host | UriComponents.Port | UriComponents.PathAndQuery);
 
     /// <summary>

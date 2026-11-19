@@ -25,6 +25,7 @@ public sealed class ConsoleErrorHandler : IErrorHandler
 
     private TextWriter Writer { get; }
 
+    /// <inheritdoc/>
     public void Handle(Uri url, Exception exception)
     {
         ArgumentNullException.ThrowIfNull(url);

@@ -28,6 +28,7 @@ public sealed class MaxPagesCompletionCheck : ICompletionCheck
     /// </summary>
     public int MaxPages { get; }
 
+    /// <inheritdoc/>
     public bool IsComplete(CrawlContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

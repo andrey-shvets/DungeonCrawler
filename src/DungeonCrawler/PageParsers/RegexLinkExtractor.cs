@@ -5,6 +5,7 @@ namespace DungeonCrawler.PageParsers;
 
 public sealed partial class RegexLinkExtractor : ILinkExtractor
 {
+    /// <inheritdoc/>
     public IEnumerable<Uri> Extract(string html, Uri pageUrl)
     {
         ArgumentNullException.ThrowIfNull(html);

@@ -2,7 +2,12 @@
 
 namespace DungeonCrawler.Tests.Normalizers;
 
-public sealed class UrlNormalizerTests
+/// <summary>
+/// The normalization rules, checked for every <see cref="IUrlNormalizer"/> implementation.
+/// </summary>
+/// <param name="normalizer">The implementation under test; a new instance for each test.</param>
+[MethodDataSource(nameof(Normalizers))]
+public sealed class UrlNormalizerTests(IUrlNormalizer normalizer)
 {
     private const string Origin = "https://carlme.example.com";
 
@@ -10,7 +15,13 @@ public sealed class UrlNormalizerTests
 
     private static string[] ReservedOrNonAsciiCharacters { get; } = ["%23", "%3F", "%2F", "%25", "%20", "%26", "%3D", "%2B", "%3A", "%40", "%21", "%2C", "%3B", "%0A", "%C3%A9"];
 
-    private UrlNormalizer Normalizer { get; } = new UrlNormalizer();
+    private IUrlNormalizer Normalizer { get; } = normalizer;
+
+    public static IEnumerable<Func<IUrlNormalizer>> Normalizers()
+    {
+        yield return () => new UrlNormalizer();
+        yield return () => new CachingUrlNormalizer();
+    }
 
     public static IEnumerable<(string Input, string Expected)> EncodedUnreservedCharacterCases() =>
         UnreservedCharacters

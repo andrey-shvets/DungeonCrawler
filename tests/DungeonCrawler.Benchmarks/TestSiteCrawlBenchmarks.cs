@@ -23,6 +23,10 @@ public class TestSiteCrawlBenchmarks
 
     private Crawler DefaultCrawler { get; set; } = null!;
 
+    private CachingUrlNormalizer CachingUrlNormalizer { get; } = new CachingUrlNormalizer();
+
+    private Crawler CachingUrlNormalizerCrawler { get; set; } = null!;
+
     [GlobalSetup]
     public async Task SetupAsync()
     {
@@ -39,18 +43,40 @@ public class TestSiteCrawlBenchmarks
             .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
             .Build();
 
+        CachingUrlNormalizerCrawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(CachingUrlNormalizer)
+            .WithLinkExtractor(new RegexLinkExtractor())
+            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .Build();
+
         await EnsureCompleteCrawlAsync(DefaultCrawler);
+        await EnsureCompleteCrawlAsync(CachingUrlNormalizerCrawler);
     }
 
     [GlobalCleanup]
     public async Task CleanupAsync()
     {
         DefaultCrawler.Dispose();
+        CachingUrlNormalizerCrawler.Dispose();
         await Server.DisposeAsync();
     }
 
-    [Benchmark]
+    [Benchmark(Baseline = true)]
     public Task<List<CrawlResult>> CrawlWithDefaultComponentsAsync() => DefaultCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
+
+    /// <summary>
+    /// Crawls with <see cref="Normalizers.CachingUrlNormalizer"/> instead of the default normalizer. The cache is cleared first, so every crawl starts with an empty cache.
+    /// </summary>
+    /// <returns>The crawled pages.</returns>
+    [Benchmark]
+    public Task<List<CrawlResult>> CrawlWithCachingUrlNormalizerAsync()
+    {
+        CachingUrlNormalizer.Clear();
+
+        return CachingUrlNormalizerCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
+    }
 
     /// <summary>
     /// Crawls the site once and fails when the crawl does not return every page, so that an incomplete crawl is not measured.

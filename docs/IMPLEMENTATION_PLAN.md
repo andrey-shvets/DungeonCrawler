@@ -293,3 +293,53 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
   The `RegexGenerator.g.cs does not exist` messages are expected (generated source is not on disk).
 - Test helpers: `CrawlContextBuilder` (test project, `Utils/`), `TestWebServer` with `RequestedPaths` and the `Map…` route helpers (`DungeonCrawler.TestCore`). Errors are collected in tests with an NSubstitute `IErrorHandler`.
 - Final state: build clean (0 warnings), 202 tests: 200 passed, 2 skipped, 0 failed.
+
+---
+
+## Phase 4 — Performance Improvements
+
+**Status: in progress.**
+
+### Scope (confirmed)
+
+- Performance improvements of the existing classes.
+- First a benchmark: a test website with multiple pages and links, and a standard benchmark that runs a single scenario against it.
+- Then the improvements.
+- Requested by the user at the start of the phase: a test and a fix for an in-scope redirect to a page that fails to load; a proposal for replacing the exception filter in `Crawler`.
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| The `Async` suffix convention in `CLAUDE.md` is guidance, not a hard rule, and does not apply to test methods | User clarification |
+| The Test Style rule "objects are not created inside method arguments" does not apply to assertions | User clarification |
+| Bug fix: after an in-scope redirect to a page that fails to load, the result and the error report use the final URL, and the final URL is marked visited | Phase 3 decision: `CrawlResult.Url` is the final URL. Previously the requested URL was reported and the final URL was not marked visited, so it could be requested, listed and reported again |
+| Exception handling in `Crawler`: page failures are classified where they occur. Sending: `HttpRequestException`, or `TaskCanceledException` when the caller's token is not cancelled (timeout). Status: `IsSuccessStatusCode` check; an `HttpRequestException` with the status code is created, not thrown. Reading: `InvalidOperationException` from `ReadAsStringAsync` (unsupported charset). Each makes the page fail to load: listed with no links and reported. Every other exception propagates, including a cancellation requested by the caller | User decision. The previous type filter over the whole fetch stopped the crawl on an unsupported charset, and type alone cannot separate a bad page from a bug. Rejected: catching every exception per page (hides bugs in the components); a continue/stop policy in the error handler (no requirement). Extends Phase 1 requirement 6 with unreadable content |
+| An unsupported charset makes the page fail to load; no fallback decoding | Simplest option; part of the approved proposal |
+| Benchmark: a single full crawl of a generated test site served by the local `TestWebServer`; no artificial latency; no in-memory `HttpMessageHandler`, no component-level benchmarks | User decision: the benchmark measures the performance of the crawler's algorithms, not the network |
+| The test site is generated in code with a fixed seed (`TestSiteGenerator`, `tests/DungeonCrawler.TestCore/Sites/`), so every run serves the same content. Only the port digits in absolute internal links differ between runs | User decision |
+| Test site shape: home page, 10 static pages, 10 sections with 4 listing pages each (`/section-N?page=P&sort=date`), 440 articles; 10 PDF files, 10 redirects, 10 broken links. Pages of 20–60 KB with inline style and script, header menu, breadcrumbs and footer; article links root-relative, absolute, relative and with fragments; external, `mailto:`, `tel:` and `javascript:` links. No links inside HTML comments, no `>` inside attribute values, no `https` internal links | Accepted proposal. Constructs on which correct link extractors disagree would make setups crawl different pages; the local server is plain `http` |
+| The site is generated after the server has started; `MapTestSite(Func<TestSite>)` reads the site on each request | Absolute internal links need the server's base URL, known only after start |
+| The benchmark uses the default components with `ConsoleErrorHandler(TextWriter.Null)` | The site's broken links would otherwise write to the console during the measurement |
+| `[GlobalSetup]` crawls once and fails unless the result count equals `TestSite.ExpectedCrawlResultCount` (521) | An incomplete crawl is not measured |
+
+### Progress
+
+- [x] Session start check: build clean (0 warnings); 202 tests: 200 passed, 2 skipped, 0 failed; coverage line 97.7%, branch 95.3%
+- [x] Scope agreed
+- [x] Redirect to a page that fails to load: test `CrawlAsync_RedirectToPageWithErrorStatusCode_ReturnsAndReportsFinalUrlOnce` (failed before the fix). Fix in `Crawler`: `Page` carries the error; the error handler is called after the visited check, so a redirect to an already visited failed page is discarded without a second report. The test checks results and error reports, not request counts: the request count of the final URL depends on crawl order. Build clean (0 warnings); 203 tests: 201 passed, 2 skipped, 0 failed
+- [x] Exception handling in `Crawler` (option B of the proposal): test `CrawlAsync_HtmlContentTypeWithUnsupportedCharset_ReportsErrorAndContinuesCrawl` (failed before the change: the `InvalidOperationException` escaped `CrawlAsync`); `TestCore` route helper `MapContentWithRawContentType`, because `MapContent` (`Results.Content`) drops an unsupported charset and sends `text/html`. The status error message has the same text as `EnsureSuccessStatusCode` (checked with `ConsoleErrorHandler` output). Build clean (0 warnings); 204 tests: 202 passed, 2 skipped, 0 failed; coverage line 97.9%, branch 96.8% (uncovered: `ConsoleErrorHandler` parameterless constructor, the `RequestMessage` null fallback in `Crawler.FetchPageAsync`)
+- [x] Benchmark: test website. `TestSite`, `TestSiteResponse`, `TestSiteGenerator` (`tests/DungeonCrawler.TestCore/Sites/`) and the route helper `MapTestSite`. 521 responses: 501 HTML pages (17.8 MB; average 36.3 KB, 18.8–58.0 KB), 10 files, 10 redirects; 63 http(s) links per page on average (25–77). Two generations produce identical content
+- [x] Benchmark: `TestSiteCrawlBenchmarks.CrawlWithDefaultComponentsAsync` (default job, Release, .NET 10.0.15): mean 96.93 ms, error 1.92 ms, StdDev 4.57 ms; allocated 88.77 MB per operation; GC per 1000 operations: Gen0 5000, Gen1 2000, Gen2 500; run time 20 s. Measured after the `MapTestSite` fix below (the first run, 95.40 ms, was taken while the files returned 404). The allocation figure probably includes the in-process server (a prototype measured 84 MB per crawl across all threads). `CrawlerBenchmarks.CrawlEmptyPageAsync` unchanged. Build clean (0 warnings); 204 tests: 202 passed, 2 skipped, 0 failed
+- [x] `TestSiteCrawlTests.CrawlAsync_GeneratedTestSite_ReturnsEveryPageOnceAndReportsEveryBrokenLink`: one crawl of the generated site with the default components and an NSubstitute `IErrorHandler`; checks 521 results, each URL once, 501 pages with links and 20 without, exactly the 10 broken links reported. One test, because every check uses the same crawl (user decision). Bug found and fixed: `MapTestSite` used `MapFallback(RequestDelegate)`, whose default pattern `{*path:nonfile}` skips paths with a file extension, so the 10 PDF files returned 404; now `MapFallback("{**path}", …)`. Build clean (0 warnings); 205 tests: 203 passed, 2 skipped, 0 failed
+- [ ] Performance improvements
+
+### Open Questions
+
+Found in the session start check; not yet discussed:
+
+1. Line endings: the working tree is CRLF, but the repository stores LF (local `core.autocrlf=true`, no `.gitattributes`); `.editorconfig` sets `end_of_line = crlf` only for code and markup files. Phase 3 decision states that all tracked text files use CRLF.
+2. Two `CrawlerTests` guard tests use a substitute `IUrlNormalizer`; Phase 3 decision states that `CrawlerTests` use the real components.
+3. `CLAUDE.md` Tech Stack does not list Bogus or the `Microsoft.AspNetCore.App` framework reference; Repository Layout does not list `.editorconfig`, `.gitignore` and `README.md`. `CLAUDE.md` does not yet reflect the `Async` suffix clarification.
+4. The Phase 1 decision row "Floating package versions" is superseded only by a Phase 3 Progress entry, not by a Decisions row.
+5. `CLAUDE.md` "`CancellationToken` as the last parameter": `TestWebServer.StartAsync` and the BenchmarkDotNet setup and cleanup methods take no token. Unclear whether the rule requires a token or only fixes its position.

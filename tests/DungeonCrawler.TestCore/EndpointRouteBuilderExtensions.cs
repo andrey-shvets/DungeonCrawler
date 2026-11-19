@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Builder;
+﻿using DungeonCrawler.TestCore.Sites;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -51,6 +52,39 @@ public static class EndpointRouteBuilderExtensions
             context.Response.ContentType = contentType;
 
             return context.Response.WriteAsync(body);
+        });
+
+        return endpoints;
+    }
+
+    /// <summary>
+    /// Maps a fallback route that serves a generated test site by path and query. URLs the site does not contain get 404.
+    /// </summary>
+    /// <param name="endpoints">The route builder.</param>
+    /// <param name="getSite">Returns the site to serve. It is called on each request, so the site can be generated after the server has started and its base URL is known.</param>
+    /// <returns>The route builder, for chaining.</returns>
+    public static IEndpointRouteBuilder MapTestSite(this IEndpointRouteBuilder endpoints, Func<TestSite> getSite)
+    {
+        // An explicit catch-all pattern: the default fallback pattern {*path:nonfile} skips paths with a file extension, such as the site's PDF files.
+        endpoints.MapFallback("{**path}", async context =>
+        {
+            if (!getSite().Responses.TryGetValue($"{context.Request.Path}{context.Request.QueryString}", out var response))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+                return;
+            }
+
+            if (response.RedirectLocation is not null)
+            {
+                context.Response.Redirect(response.RedirectLocation);
+
+                return;
+            }
+
+            context.Response.ContentType = response.ContentType;
+            context.Response.ContentLength = response.Body.Length;
+            await context.Response.Body.WriteAsync(response.Body);
         });
 
         return endpoints;

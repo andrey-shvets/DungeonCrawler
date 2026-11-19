@@ -92,8 +92,6 @@ public sealed class Crawler : IDisposable
         return crawledPages;
     }
 
-    public void Dispose() => HttpClient.Dispose();
-
     /// <summary>
     /// Fetches a page and reads its HTML content. A failed request, a timeout, an error status code and unreadable content make the page fail to load;
     /// any other exception, including a cancellation requested by the caller, propagates.
@@ -164,4 +162,6 @@ public sealed class Crawler : IDisposable
     /// <param name="Html">The HTML content; empty for non-HTML content and for a page that failed to load.</param>
     /// <param name="Error">The error that made the page fail to load, or <see langword="null"/> when it loaded.</param>
     private sealed record Page(Uri FinalUrl, string Html, Exception? Error = null);
+
+    public void Dispose() => HttpClient.Dispose();
 }

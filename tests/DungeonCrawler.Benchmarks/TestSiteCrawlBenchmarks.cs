@@ -1,0 +1,67 @@
+﻿using BenchmarkDotNet.Attributes;
+using DungeonCrawler.ErrorHandlers;
+using DungeonCrawler.Filters;
+using DungeonCrawler.Models;
+using DungeonCrawler.Normalizers;
+using DungeonCrawler.PageParsers;
+using DungeonCrawler.StopConditions;
+using DungeonCrawler.TestCore;
+using DungeonCrawler.TestCore.Sites;
+using DungeonCrawler.Utils;
+
+namespace DungeonCrawler.Benchmarks;
+
+/// <summary>
+/// Crawls the generated test site, served by a local server, from its home page.
+/// </summary>
+[MemoryDiagnoser]
+public class TestSiteCrawlBenchmarks
+{
+    private TestWebServer Server { get; set; } = null!;
+
+    private TestSite Site { get; set; } = null!;
+
+    private Crawler DefaultCrawler { get; set; } = null!;
+
+    [GlobalSetup]
+    public async Task SetupAsync()
+    {
+        // The site is read on each request, so it can be generated once the server's base URL is known.
+        Server = await TestWebServer.StartAsync(application => application.MapTestSite(() => Site));
+        Site = TestSiteGenerator.Generate(Server.BaseUrl);
+
+        // The default components; errors (the site's broken links) are discarded instead of being written to the console.
+        DefaultCrawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(new UrlNormalizer())
+            .WithLinkExtractor(new RegexLinkExtractor())
+            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .Build();
+
+        await EnsureCompleteCrawlAsync(DefaultCrawler);
+    }
+
+    [GlobalCleanup]
+    public async Task CleanupAsync()
+    {
+        DefaultCrawler.Dispose();
+        await Server.DisposeAsync();
+    }
+
+    [Benchmark]
+    public Task<List<CrawlResult>> CrawlWithDefaultComponentsAsync() => DefaultCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
+
+    /// <summary>
+    /// Crawls the site once and fails when the crawl does not return every page, so that an incomplete crawl is not measured.
+    /// </summary>
+    /// <param name="crawler">The crawler to check.</param>
+    /// <returns>A task that completes when the check has passed.</returns>
+    private async Task EnsureCompleteCrawlAsync(Crawler crawler)
+    {
+        var crawledPages = await crawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
+
+        if (crawledPages.Count != Site.ExpectedCrawlResultCount)
+            throw new InvalidOperationException($"The crawl returned {crawledPages.Count} results; a complete crawl of the test site returns {Site.ExpectedCrawlResultCount}.");
+    }
+}

@@ -1,9 +1,9 @@
-using DungeonCrawler.PageParsers;
+﻿using DungeonCrawler.PageParsers;
 using TUnit.Assertions.Enums;
 
 namespace DungeonCrawler.Tests.PageParsers;
 
-public sealed class LinkExtractorTests
+public sealed class LinkExtractorDELETETests
 {
     private static Uri PageUrl { get; } = new Uri("https://example.com/docs/page.html");
 

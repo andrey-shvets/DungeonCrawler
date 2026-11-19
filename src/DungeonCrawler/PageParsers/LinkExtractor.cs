@@ -1,9 +1,9 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.RegularExpressions;
 
 namespace DungeonCrawler.PageParsers;
 
-public sealed partial class LinkExtractor
+public sealed partial class LinkExtractor : ILinkExtractor
 {
     public IEnumerable<Uri> Extract(string html, Uri pageUrl)
     {

@@ -1,8 +1,8 @@
-using DungeonCrawler.StopConditions;
+﻿using DungeonCrawler.StopConditions;
 
 namespace DungeonCrawler.Tests.StopConditions;
 
-public sealed class CompletionCheckTests
+public sealed class CompletionCheckDELETETests
 {
     [Test]
     [Arguments(0, false)]

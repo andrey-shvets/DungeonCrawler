@@ -51,7 +51,7 @@ All items in this section were **confirmed** by the user unless marked as an ass
 
 - **Implement the simplest solution that satisfies the agreed requirements.** This is the overriding principle: no threads, no parallelism, no memory or performance optimizations, no speculative abstractions.
 - No external dependencies in production code.
-- Testable design: small single-purpose classes; interfaces only where tests need substitution.
+- Testable design: small single-purpose classes.
 - Known limitations are recorded as accepted trade-offs, not silently fixed.
 - Tests with TUnit + NSubstitute; benchmarks with BenchmarkDotNet.
 
@@ -124,7 +124,7 @@ Class names above are working names; final naming is agreed when implemented.
 
 ## Phase 2 — Simple Solution Implementation
 
-**Status: in progress.**
+**Status: complete.**
 
 ### Scope (confirmed)
 
@@ -164,5 +164,68 @@ Out of scope: concurrency, new features.
 - [x] Step 2 — temporary tests in `tests/DungeonCrawler.Tests` (55, passing). They will be replaced in future phases; their naming is not final. NSubstitute is not used yet.
 - [x] Step 2 — Kestrel decision: user accepted the local Kestrel server approach.
 - [x] Step 3 — benchmark: `CrawlerBenchmarks.CrawlEmptyPageAsync` crawls a single empty page on a local Kestrel server (started in `[GlobalSetup]`). Short-job run: ~48 µs mean, ~3.8 KB allocated.
-- [ ] User declares Phase 2 complete
+- [x] User declares Phase 2 complete
 
+
+---
+
+## Phase 3 — Testing and Refactoring
+
+**Status: in progress.**
+
+### Scope (confirmed)
+
+- No changes to `DungeonCrawler` functionality, except fixes for bugs found during testing.
+- Comprehensive tests for the existing classes, one class at a time: Claude proposes test cases, they are discussed, and only approved cases are implemented.
+- A fluent builder (working name `CrawlerBuilder`) that creates a `Crawler` with configurable collaborators (dependency injection without a container).
+
+### Workflow (confirmed)
+
+Order: the builder first, then tests class by class.
+
+For each class:
+1. Identify the class to handle.
+2. Optionally make small non-functional changes to it.
+3. Claude proposes test cases; they are discussed.
+4. Claude proposes test names; the user gives feedback until the names are agreed.
+5. Claude implements the tests.
+6. The user fixes the tests or gives specific feedback.
+7. Build with code-style enforcement, run all tests, update progress in this section.
+8. Move to the next class.
+
+Small refactorings of production code may be done during test implementation when needed.
+
+Bugs exposed by tests are fixed immediately, within the cycle of the class being tested.
+
+The Phase 2 tests are renamed to `<ClassName>DELETETests` (files and classes). They are a reference for the user only: new tests are not based on them, and they are ignored when designing test cases.
+
+### Test Naming
+
+Roy Osherove's convention: `UnitOfWork_StateUnderTest_ExpectedBehavior`. All three parts must be descriptive. Generic outcome names such as `SomeMethod_WithInput_IsSuccessful` or `_IsCorrect` are prohibited.
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| `.editorconfig`: `csharp_style_namespace_declarations = file_scoped:warning` (was `block_scoped:silent`) | Matches the file-scoped namespace convention in `CLAUDE.md` |
+| "Sealed by default" applies to `DungeonCrawler` production classes, not to test or benchmark classes | User clarification |
+| Interfaces `IUrlNormalizer`, `ILinkExtractor`, `ICompletionCheck`, `IErrorHandler`, `IUrlFilter`, each next to its implementation; `Crawler` depends on the interfaces | Enables the builder and substitution in tests |
+| Builder `CrawlerBuilder` in `Utils/` (namespace `DungeonCrawler.Utils`): private constructor, static entry method `Configure()`, fluent `With…` methods returning the builder, `Build()` | Single builder in the project; `Utils` is a deliberate catch-all; `Configure()` does not read as creating a working crawler |
+| `Build()` throws `InvalidOperationException` naming the missing component | Missing configuration is invalid object state |
+| `CrawlContext` holds the start URL. `Crawler` creates a new context at the start of every `CrawlAsync` and passes it to the filter on each call: `IUrlFilter.IsAllowed(Uri url, CrawlContext context)`. `ScopeFilter` implements `IUrlFilter` | The start URL is given once (to `CrawlAsync`); a crawler stays reusable for any start URL; `IsAllowed` fits both uses (extracted links and the final URL after a redirect) |
+| `Crawler` no longer receives an `HttpClient`; it creates its own with the request timeout and implements `IDisposable` to dispose it. Supersedes the Phase 2 decisions on passing `HttpClient` in and setting the timeout in the caller | Tests do not need an injected client (the local Kestrel server is reachable with any client); no ownership ambiguity |
+| The request timeout is a named value defined in one place; no magic numbers | User decision |
+| Request timeout changed from 10 s to 5 s; a timeout test is written against the 5 s value | User decision: keeps the timeout test reasonably short while the timeout is not configurable. The test and the timeout are to be revisited later |
+| `Crawler` constructor is `internal`; the builder is the only way to create a `Crawler` | User decision |
+| All tracked text files use CRLF line endings; C# files are UTF-8 with BOM | Matches `.editorconfig` (`end_of_line = crlf`, `charset = utf-8-bom`); files had mixed LF/CRLF |
+| `With…` methods throw `ArgumentNullException` on null; repeated calls: last value wins | |
+| `BuildDefault()` returns a ready `Crawler` with the standard components; it lives in a separate extensions class | User decision |
+| External dependencies in production code are a preference, not a rule. Supersedes the Phase 1 non-functional requirement "No external dependencies in production code"; the "Production dependencies" row was removed from the `CLAUDE.md` tech stack | User clarification; consistent with the Phase 2 decision "minimized, not forbidden" |
+
+### Progress
+
+- [x] Scope agreed
+- [x] `.editorconfig` namespace style fixed
+- [x] Workflow agreed
+- [x] Phase 2 tests renamed to `<ClassName>DELETETests`
+- [x] Builder: interfaces extracted, `CrawlContext` added, `ScopeFilter` made stateless, `Crawler` owns its `HttpClient` (5 s timeout exposed as `Crawler.RequestTimeout`), `CrawlerBuilder` + `CrawlerBuilderExtensions.BuildDefault()`; console host, benchmark and `DELETETests` switched to the builder. Build clean (0 warnings), 55 tests pass, smoke run: 100 pages, none out of scope, exit code 0- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written

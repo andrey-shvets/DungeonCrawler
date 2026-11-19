@@ -1,7 +1,4 @@
-using DungeonCrawler.ErrorHandlers;
-using DungeonCrawler.Normalizers;
-using DungeonCrawler.PageParsers;
-using DungeonCrawler.StopConditions;
+﻿using DungeonCrawler.Utils;
 
 namespace DungeonCrawler.Console;
 
@@ -16,8 +13,7 @@ internal static class Program
             return 1;
         }
 
-        using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        var crawler = new Crawler(httpClient, new UrlNormalizer(), new LinkExtractor(), new CompletionCheck(), new ErrorHandler());
+        using var crawler = CrawlerBuilder.BuildDefault();
 
         var results = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 

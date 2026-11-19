@@ -7,26 +7,33 @@ using DungeonCrawler.StopConditions;
 
 namespace DungeonCrawler;
 
-public sealed class Crawler
+public sealed class Crawler : IDisposable
 {
-    private HttpClient HttpClient { get; }
-    private UrlNormalizer UrlNormalizer { get; }
-    private LinkExtractor LinkExtractor { get; }
-    private CompletionCheck CompletionCheck { get; }
-    private ErrorHandler ErrorHandler { get; }
-
-    public Crawler(HttpClient httpClient, UrlNormalizer urlNormalizer, LinkExtractor linkExtractor, CompletionCheck completionCheck, ErrorHandler errorHandler)
+    internal Crawler(IUrlFilter urlFilter, IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor, ICompletionCheck completionCheck, IErrorHandler errorHandler)
     {
-        HttpClient = httpClient;
+        UrlFilter = urlFilter;
         UrlNormalizer = urlNormalizer;
         LinkExtractor = linkExtractor;
         CompletionCheck = completionCheck;
         ErrorHandler = errorHandler;
+        HttpClient = new HttpClient { Timeout = RequestTimeout };
     }
+
+    /// <summary>
+    /// Gets the timeout applied to each HTTP request.
+    /// </summary>
+    public static TimeSpan RequestTimeout { get; } = TimeSpan.FromSeconds(5);
+
+    private HttpClient HttpClient { get; }
+    private IUrlFilter UrlFilter { get; }
+    private IUrlNormalizer UrlNormalizer { get; }
+    private ILinkExtractor LinkExtractor { get; }
+    private ICompletionCheck CompletionCheck { get; }
+    private IErrorHandler ErrorHandler { get; }
 
     public async Task<List<CrawlResult>> CrawlAsync(Uri startUrl, CancellationToken cancellationToken)
     {
-        var scopeFilter = new ScopeFilter(startUrl);
+        var context = new CrawlContext(startUrl);
         var results = new List<CrawlResult>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<Uri>();
@@ -39,7 +46,7 @@ public sealed class Crawler
             if (!visited.Add(UrlNormalizer.ToVisitedKey(url)))
                 continue;
 
-            var page = await FetchAsync(url, scopeFilter, cancellationToken);
+            var page = await FetchAsync(url, context, cancellationToken);
 
             if (page is null)
                 continue;
@@ -58,7 +65,7 @@ public sealed class Crawler
 
                 links.Add(normalizedLink);
 
-                if (scopeFilter.IsInScope(link) && !visited.Contains(UrlNormalizer.ToVisitedKey(link)))
+                if (UrlFilter.IsAllowed(link, context) && !visited.Contains(UrlNormalizer.ToVisitedKey(link)))
                     queue.Enqueue(link);
             }
 
@@ -71,21 +78,23 @@ public sealed class Crawler
         return results;
     }
 
+    public void Dispose() => HttpClient.Dispose();
+
     /// <summary>
     /// Fetches a page and reads its HTML content.
     /// </summary>
     /// <param name="url">The URL to fetch.</param>
-    /// <param name="scopeFilter">The filter the final (post-redirect) URL is checked against.</param>
+    /// <param name="context">The crawl context the final (post-redirect) URL is checked against.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The fetched page, or <see langword="null"/> when the request was redirected out of scope.</returns>
-    private async Task<Page?> FetchAsync(Uri url, ScopeFilter scopeFilter, CancellationToken cancellationToken)
+    /// <returns>The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow.</returns>
+    private async Task<Page?> FetchAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         try
         {
             using var response = await HttpClient.GetAsync(url, cancellationToken);
             var finalUrl = response.RequestMessage?.RequestUri ?? url;
 
-            if (!scopeFilter.IsInScope(finalUrl))
+            if (!UrlFilter.IsAllowed(finalUrl, context))
                 return null;
 
             response.EnsureSuccessStatusCode();

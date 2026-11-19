@@ -1,18 +1,13 @@
-using BenchmarkDotNet.Attributes;
-using DungeonCrawler.ErrorHandlers;
+﻿using BenchmarkDotNet.Attributes;
 using DungeonCrawler.Models;
-using DungeonCrawler.Normalizers;
-using DungeonCrawler.PageParsers;
-using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
+using DungeonCrawler.Utils;
 
 namespace DungeonCrawler.Benchmarks;
 
 [MemoryDiagnoser]
 public class CrawlerBenchmarks
 {
-    private HttpClient HttpClient { get; } = new HttpClient();
-
     private TestWebServer Server { get; set; } = null!;
 
     private Crawler Crawler { get; set; } = null!;
@@ -21,14 +16,14 @@ public class CrawlerBenchmarks
     public async Task SetupAsync()
     {
         Server = await TestWebServer.StartAsync(application => application.MapHtml("/", "<html><body></body></html>"));
-        Crawler = new Crawler(HttpClient, new UrlNormalizer(), new LinkExtractor(), new CompletionCheck(), new ErrorHandler());
+        Crawler = CrawlerBuilder.BuildDefault();
     }
 
     [GlobalCleanup]
     public async Task CleanupAsync()
     {
         await Server.DisposeAsync();
-        HttpClient.Dispose();
+        Crawler.Dispose();
     }
 
     [Benchmark]

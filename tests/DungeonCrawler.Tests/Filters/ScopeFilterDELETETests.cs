@@ -1,10 +1,13 @@
-using DungeonCrawler.Filters;
+﻿using DungeonCrawler.Filters;
+using DungeonCrawler.Models;
 
 namespace DungeonCrawler.Tests.Filters;
 
-public sealed class ScopeFilterTests
+public sealed class ScopeFilterDELETETests
 {
-    private ScopeFilter Filter { get; } = new ScopeFilter(new Uri("https://books.toscrape.com/"));
+    private ScopeFilter Filter { get; } = new ScopeFilter();
+
+    private CrawlContext Context { get; } = new CrawlContext(new Uri("https://books.toscrape.com/"));
 
     [Test]
     [Arguments("https://books.toscrape.com/about")]
@@ -13,7 +16,7 @@ public sealed class ScopeFilterTests
     [Arguments("https://books.toscrape.com:443/about")]
     public async Task IsInScope_SameSite_ReturnsTrue(string url)
     {
-        var isInScope = Filter.IsInScope(new Uri(url));
+        var isInScope = Filter.IsAllowed(new Uri(url), Context);
 
         await Assert.That(isInScope).IsTrue();
     }
@@ -27,7 +30,7 @@ public sealed class ScopeFilterTests
     [Arguments("ftp://books.toscrape.com/")]
     public async Task IsInScope_OtherSite_ReturnsFalse(string url)
     {
-        var isInScope = Filter.IsInScope(new Uri(url));
+        var isInScope = Filter.IsAllowed(new Uri(url), Context);
 
         await Assert.That(isInScope).IsFalse();
     }

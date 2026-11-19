@@ -1,16 +1,13 @@
-using DungeonCrawler.ErrorHandlers;
-using DungeonCrawler.Models;
-using DungeonCrawler.Normalizers;
-using DungeonCrawler.PageParsers;
-using DungeonCrawler.StopConditions;
+﻿using DungeonCrawler.Models;
 using DungeonCrawler.TestCore;
+using DungeonCrawler.Utils;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using TUnit.Assertions.Enums;
 
 namespace DungeonCrawler.Tests;
 
-public sealed class CrawlerTests
+public sealed class CrawlerDELETETests
 {
     [Test]
     public async Task CrawlAsync_FollowsInScopeLinks_AndVisitsEachPageOnce()
@@ -90,13 +87,13 @@ public sealed class CrawlerTests
             application.MapHtml("/", """<a href="/slow">slow</a>""");
             application.MapGet("/slow", async (CancellationToken requestAborted) =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), requestAborted);
+                await Task.Delay(Crawler.RequestTimeout * 2, requestAborted);
 
                 return Results.Content("""<a href="/hidden">hidden</a>""", "text/html");
             });
         });
 
-        var results = await CrawlAsync(server.BaseUrl, TimeSpan.FromMilliseconds(300));
+        var results = await CrawlAsync(server.BaseUrl);
 
         await Assert.That(results.Select(result => result.Url)).IsEquivalentTo([Url(server, "/"), Url(server, "/slow")], CollectionOrdering.Matching);
         await Assert.That(LinksOf(results, Url(server, "/slow"))).IsEmpty();
@@ -145,10 +142,9 @@ public sealed class CrawlerTests
         await Assert.That(results.Count).IsEqualTo(100);
     }
 
-    private static async Task<List<CrawlResult>> CrawlAsync(Uri startUrl, TimeSpan? timeout = null)
+    private static async Task<List<CrawlResult>> CrawlAsync(Uri startUrl)
     {
-        using var httpClient = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(5) };
-        var crawler = new Crawler(httpClient, new UrlNormalizer(), new LinkExtractor(), new CompletionCheck(), new ErrorHandler());
+        using var crawler = CrawlerBuilder.BuildDefault();
 
         return await crawler.CrawlAsync(startUrl, CancellationToken.None);
     }

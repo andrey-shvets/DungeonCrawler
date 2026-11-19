@@ -14,7 +14,6 @@ A web crawler written in C# as a practice exercise. The requirements, architectu
 | C# version | SDK default (C# 14) |
 | SDK pin | `global.json`: `10.0.100`, `rollForward: latestFeature` |
 | Nullable / implicit usings | Enabled |
-| Production dependencies | None (BCL only) |
 | HTTP | `System.Net.Http.HttpClient` |
 | HTML link extraction | `System.Text.RegularExpressions.Regex` |
 | Test framework | **TUnit** (not xUnit, not NUnit) |

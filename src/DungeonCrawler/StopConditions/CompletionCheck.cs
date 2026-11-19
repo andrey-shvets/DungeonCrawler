@@ -1,6 +1,6 @@
-namespace DungeonCrawler.StopConditions;
+﻿namespace DungeonCrawler.StopConditions;
 
-public sealed class CompletionCheck
+public sealed class CompletionCheck : ICompletionCheck
 {
     private const int MaxPages = 100;
 

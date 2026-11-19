@@ -27,6 +27,10 @@ public class TestSiteCrawlBenchmarks
 
     private Crawler CachingUrlNormalizerCrawler { get; set; } = null!;
 
+    private ScanningLinkExtractor ScanningLinkExtractor { get; } = new ScanningLinkExtractor();
+
+    private Crawler ScanningLinkExtractorCrawler { get; set; } = null!;
+
     [GlobalSetup]
     public async Task SetupAsync()
     {
@@ -51,8 +55,17 @@ public class TestSiteCrawlBenchmarks
             .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
             .Build();
 
+        ScanningLinkExtractorCrawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(new UrlNormalizer())
+            .WithLinkExtractor(ScanningLinkExtractor)
+            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .Build();
+
         await EnsureCompleteCrawlAsync(DefaultCrawler);
         await EnsureCompleteCrawlAsync(CachingUrlNormalizerCrawler);
+        await EnsureCompleteCrawlAsync(ScanningLinkExtractorCrawler);
     }
 
     [GlobalCleanup]
@@ -60,6 +73,7 @@ public class TestSiteCrawlBenchmarks
     {
         DefaultCrawler.Dispose();
         CachingUrlNormalizerCrawler.Dispose();
+        ScanningLinkExtractorCrawler.Dispose();
         await Server.DisposeAsync();
     }
 
@@ -76,6 +90,19 @@ public class TestSiteCrawlBenchmarks
         CachingUrlNormalizer.Clear();
 
         return CachingUrlNormalizerCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Crawls with <see cref="PageParsers.ScanningLinkExtractor"/> instead of the default extractor; the other components are the defaults.
+    /// The link cache is cleared first, so every crawl starts with an empty cache.
+    /// </summary>
+    /// <returns>The crawled pages.</returns>
+    [Benchmark]
+    public Task<List<CrawlResult>> CrawlWithScanningLinkExtractorAsync()
+    {
+        ScanningLinkExtractor.Clear();
+
+        return ScanningLinkExtractorCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
     }
 
     /// <summary>

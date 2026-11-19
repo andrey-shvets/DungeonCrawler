@@ -11,7 +11,7 @@ using NSubstitute;
 namespace DungeonCrawler.Tests;
 
 /// <summary>
-/// Crawls the generated test site with the default components. The site has 501 HTML pages, 10 files, 10 redirects and 10 broken links.
+/// Crawls the generated test site with each crawler setup. The site has 501 HTML pages, 10 files, 10 redirects and 10 broken links.
 /// </summary>
 [NotInParallel]
 public sealed class TestSiteCrawlTests
@@ -27,7 +27,18 @@ public sealed class TestSiteCrawlTests
             .WithCompletionCheck(new MaxPagesCompletionCheck())
             .WithErrorHandler(MockErrorHandler)
             .Build();
+
+        yield return CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(new CachingUrlNormalizer())
+            .WithLinkExtractor(new ScanningLinkExtractor())
+            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithErrorHandler(MockErrorHandler)
+            .Build();
     }
+
+    [Before(Test)]
+    public void ResetMockErrorHandler() => MockErrorHandler.ClearReceivedCalls();
 
     [Test]
     [MethodDataSource(nameof(CrawlerSource))]

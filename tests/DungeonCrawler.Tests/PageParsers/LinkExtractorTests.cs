@@ -2,9 +2,20 @@
 
 namespace DungeonCrawler.Tests.PageParsers;
 
-public sealed class RegexLinkExtractorTests
+/// <summary>
+/// The link extraction rules, checked for every <see cref="ILinkExtractor"/> implementation.
+/// </summary>
+/// <param name="extractor">The implementation under test; a new instance for each test.</param>
+[MethodDataSource(nameof(Extractors))]
+public sealed class LinkExtractorTests(ILinkExtractor extractor)
 {
-    private RegexLinkExtractor Extractor { get; } = new RegexLinkExtractor();
+    private ILinkExtractor Extractor { get; } = extractor;
+
+    public static IEnumerable<Func<ILinkExtractor>> Extractors()
+    {
+        yield return () => new RegexLinkExtractor();
+        yield return () => new ScanningLinkExtractor();
+    }
 
     [Test]
     [Arguments("""<a href="/a">A</a>""")]

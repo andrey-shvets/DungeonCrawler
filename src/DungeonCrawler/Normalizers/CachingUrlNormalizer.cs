@@ -3,7 +3,7 @@
 namespace DungeonCrawler.Normalizers;
 
 /// <summary>
-/// Produces the same results as <see cref="UrlNormalizer"/>. Results are cached by URL string, and no regular expressions are used.
+/// Normalizes URLs without regular expressions and caches the results by URL string.
 /// Not safe for concurrent use.
 /// </summary>
 public sealed class CachingUrlNormalizer : IUrlNormalizer

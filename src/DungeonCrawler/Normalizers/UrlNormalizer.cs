@@ -1,6 +1,8 @@
-﻿namespace DungeonCrawler.Normalizers;
+﻿using System.Text.RegularExpressions;
 
-public sealed class UrlNormalizer : IUrlNormalizer
+namespace DungeonCrawler.Normalizers;
+
+public sealed partial class UrlNormalizer : IUrlNormalizer
 {
     public string Normalize(Uri url) => GetComponents(url, UriComponents.HttpRequestUrl);
 
@@ -11,6 +13,12 @@ public sealed class UrlNormalizer : IUrlNormalizer
     /// <returns>Same as <see cref="Normalize"/>, but without the scheme, so http and https are the same page.</returns>
     public string ToVisitedKey(Uri url) => GetComponents(url, UriComponents.Host | UriComponents.Port | UriComponents.PathAndQuery);
 
+    /// <summary>
+    /// Extracts the given components and uppercases the hex digits of percent-encodings (RFC 3986, section 6.2.2.1).
+    /// </summary>
+    /// <param name="url">The absolute URL to extract the components from.</param>
+    /// <param name="components">The components to extract.</param>
+    /// <returns>The extracted components.</returns>
     private static string GetComponents(Uri url, UriComponents components)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -18,6 +26,11 @@ public sealed class UrlNormalizer : IUrlNormalizer
         if (!url.IsAbsoluteUri)
             throw new ArgumentException("URL must be absolute.", nameof(url));
 
-        return url.GetComponents(components, UriFormat.UriEscaped);
+        var value = url.GetComponents(components, UriFormat.UriEscaped);
+
+        return PercentEncodingRegex().Replace(value, match => match.Value.ToUpperInvariant());
     }
+
+    [GeneratedRegex("%[0-9A-Fa-f]{2}")]
+    private static partial Regex PercentEncodingRegex();
 }

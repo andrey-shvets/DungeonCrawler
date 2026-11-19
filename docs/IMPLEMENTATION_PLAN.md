@@ -203,6 +203,10 @@ The Phase 2 tests are renamed to `<ClassName>DELETETests` (files and classes). T
 
 Roy Osherove's convention: `UnitOfWork_StateUnderTest_ExpectedBehavior`. All three parts must be descriptive. Generic outcome names such as `SomeMethod_WithInput_IsSuccessful` or `_IsCorrect` are prohibited.
 
+### Test Data
+
+Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.example.com`, `example.org`; RFC 2606).
+
 ### Decisions
 
 | Decision | Rationale |
@@ -218,6 +222,9 @@ Roy Osherove's convention: `UnitOfWork_StateUnderTest_ExpectedBehavior`. All thr
 | Request timeout changed from 10 s to 5 s; a timeout test is written against the 5 s value | User decision: keeps the timeout test reasonably short while the timeout is not configurable. The test and the timeout are to be revisited later |
 | `Crawler` constructor is `internal`; the builder is the only way to create a `Crawler` | User decision |
 | All tracked text files use CRLF line endings; C# files are UTF-8 with BOM | Matches `.editorconfig` (`end_of_line = crlf`, `charset = utf-8-bom`); files had mixed LF/CRLF |
+| `UrlNormalizer` accepts only absolute URLs: `ArgumentNullException` for null, `ArgumentException` for a relative URI | Relative links are resolved by `LinkExtractor`, the only component that knows the page URL |
+| Bug fix: `UrlNormalizer` uppercases the hex digits of percent-encodings (RFC 3986 §6.2.2.1) | `/a%2fb` and `/a%2Fb` are the same URL but produced different visited keys |
+| An empty query (`/a?`) is kept, not removed | RFC 3986 §6.2.3 / RFC 9110 §4.2.3 do not license removing an empty query; `/a?` and `/a` are different request targets |
 | `With…` methods throw `ArgumentNullException` on null; repeated calls: last value wins | |
 | `BuildDefault()` returns a ready `Crawler` with the standard components; it lives in a separate extensions class | User decision |
 | External dependencies in production code are a preference, not a rule. Supersedes the Phase 1 non-functional requirement "No external dependencies in production code"; the "Production dependencies" row was removed from the `CLAUDE.md` tech stack | User clarification; consistent with the Phase 2 decision "minimized, not forbidden" |
@@ -228,4 +235,5 @@ Roy Osherove's convention: `UnitOfWork_StateUnderTest_ExpectedBehavior`. All thr
 - [x] `.editorconfig` namespace style fixed
 - [x] Workflow agreed
 - [x] Phase 2 tests renamed to `<ClassName>DELETETests`
-- [x] Builder: interfaces extracted, `CrawlContext` added, `ScopeFilter` made stateless, `Crawler` owns its `HttpClient` (5 s timeout exposed as `Crawler.RequestTimeout`), `CrawlerBuilder` + `CrawlerBuilderExtensions.BuildDefault()`; console host, benchmark and `DELETETests` switched to the builder. Build clean (0 warnings), 55 tests pass, smoke run: 100 pages, none out of scope, exit code 0- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written
+- [x] Builder: interfaces extracted, `CrawlContext` added, `ScopeFilter` made stateless, `Crawler` owns its `HttpClient` (5 s timeout exposed as `Crawler.RequestTimeout`), `CrawlerBuilder` + `CrawlerBuilderExtensions.BuildDefault()`; console host, benchmark and `DELETETests` switched to the builder. Build clean (0 warnings), 55 tests pass, smoke run: 100 pages, none out of scope, exit code 0
+- [ ] `UrlNormalizer`: guards added; 30 tests (84 cases with parameters) in `UrlNormalizerTests`; hex-case bug found and fixed. Awaiting user review- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written

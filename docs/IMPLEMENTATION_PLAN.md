@@ -242,6 +242,15 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | `CompletionCheck` renamed to `MaxPagesCompletionCheck`; the maximum is a constructor parameter (`ArgumentOutOfRangeException` when zero or negative), defaults to `DefaultMaxPages` = 1000, exposed as `MaxPages` | User decision; the Phase 1 100-page limit was not a rule. `BuildDefault()` uses the default, so the console host now stops after 1000 pages |
 | Test helper `CrawlContextBuilder`: `WithCrawledPages` and `WithRandomCrawledPages(count[, host])` add to the crawled pages (no override); `Build()` uses an empty list when none were added | User decision |
 | Random test data: Bogus (`Internet.UrlWithPath` with the given host, so generated URLs stay on reserved hosts) | User decision |
+| Bug fix: `CrawlResult.Url` is the final (post-redirect) URL; a page whose final URL was already visited is discarded | User decision (option a); previously the requested URL was reported and a redirect to a visited page reported that page twice. Requirement 8: each visited URL appears once |
+| `Crawler` guards: `ArgumentNullException` for a null start URL, `ArgumentException` for a relative one | Same contract as the other components; previously the calls failed only inside `UrlNormalizer` |
+| `CrawlerTests` use a local `TestWebServer` (`127.0.0.1`), a second server on another port as the external site, the real filter, normalizer, extractor and completion check, and an NSubstitute `IErrorHandler` | Substituting URL components would test `Crawler` against hand-written URL behaviour |
+| `TestWebServer.RequestedPaths` logs every received request (path and query) | Tests check which pages were requested, not only which were returned |
+| `Crawler.RequestTimeout` is public | User decision; tests derive delays from it |
+| `ErrorHandler` (no-op) replaced by `ConsoleErrorHandler`: writes `{url}: {exception type}: {message}` as one line to a `TextWriter` (parameterless constructor: `Console.Error`); used by `BuildDefault()` | User decision; extends the Phase 3 scope and supersedes Phase 1 requirement 6 "does nothing for now". stderr keeps the results on stdout clean |
+| `ConsoleErrorHandler` wraps its writer with `TextWriter.Synchronized` | The crawler is sequential now but will not stay sequential (user); concurrent `Handle` calls must not interleave lines |
+| `ConsoleErrorHandler` guards: `ArgumentNullException` for null URL or exception, `ArgumentException` for a relative URL | Same contract as the other components |
+| Tests collect errors with an NSubstitute `IErrorHandler`; no collecting handler (list, event or channel) in production code | User decision |
 | An empty query (`/a?`) is kept, not removed | RFC 3986 §6.2.3 / RFC 9110 §4.2.3 do not license removing an empty query; `/a?` and `/a` are different request targets |
 | `With…` methods throw `ArgumentNullException` on null; repeated calls: last value wins | |
 | `BuildDefault()` returns a ready `Crawler` with the standard components; it lives in a separate extensions class | User decision |
@@ -262,4 +271,8 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
   - [x] Refactoring: `CrawlContext.CrawledPages`, `IsComplete(CrawlContext)`, configurable maximum (default 1000), `results` renamed to `crawledPages`, `CrawlContextBuilder` crawled pages with Bogus
   - [x] Tests: 8 tests (17 cases) in `MaxPagesCompletionCheckTests`; no bugs found
 - [x] Package versions pinned in all `.csproj` files; `CLAUDE.md` tech stack corrected (`Version="*"` only in `Directory.Build.Props`)
-- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written
+- [x] `CrawlResult.Url` after redirects: decided and fixed in the `Crawler` cycle (final URL reported; redirect to an already visited page discarded)
+- [ ] `Crawler`: 27 tests (32 cases) in `CrawlerTests`; `TestWebServer.RequestedPaths` added; guards added (null/relative start URL); redirect bugs found and fixed; `CrawlerDELETETests` redirect expectation updated to the final URL. Postponed by the user until `ErrorHandler` is done; not reviewed yet
+- [x] `ConsoleErrorHandler` (replaces the no-op `ErrorHandler`)
+  - [x] Implementation; `BuildDefault()` switched to it
+  - [x] Tests: 8 tests (9 cases) in `ConsoleErrorHandlerTests`; guards added (null URL/exception, relative URL)

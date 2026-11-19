@@ -20,7 +20,7 @@ public static class CrawlerBuilderExtensions
                 .WithUrlNormalizer(new UrlNormalizer())
                 .WithLinkExtractor(new RegexLinkExtractor())
                 .WithCompletionCheck(new MaxPagesCompletionCheck())
-                .WithErrorHandler(new ErrorHandler())
+                .WithErrorHandler(new ConsoleErrorHandler())
                 .Build();
     }
 }

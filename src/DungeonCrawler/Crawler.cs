@@ -33,6 +33,11 @@ public sealed class Crawler : IDisposable
 
     public async Task<List<CrawlResult>> CrawlAsync(Uri startUrl, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(startUrl);
+
+        if (!startUrl.IsAbsoluteUri)
+            throw new ArgumentException("URL must be absolute.", nameof(startUrl));
+
         var crawledPages = new List<CrawlResult>();
         var context = new CrawlContext(startUrl, crawledPages);
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -42,16 +47,21 @@ public sealed class Crawler : IDisposable
         while (queue.Count > 0)
         {
             var url = queue.Dequeue();
+            var visitedKey = UrlNormalizer.ToVisitedKey(url);
 
-            if (!visited.Add(UrlNormalizer.ToVisitedKey(url)))
+            if (!visited.Add(visitedKey))
                 continue;
 
-            var page = await FetchAsync(url, context, cancellationToken);
+            var page = await FetchPageAsync(url, context, cancellationToken);
 
             if (page is null)
                 continue;
 
-            visited.Add(UrlNormalizer.ToVisitedKey(page.FinalUrl));
+            var finalVisitedKey = UrlNormalizer.ToVisitedKey(page.FinalUrl);
+
+            // A redirect to an already visited page would report that page twice.
+            if (finalVisitedKey != visitedKey && !visited.Add(finalVisitedKey))
+                continue;
 
             var links = new List<string>();
             var seenLinks = new HashSet<string>(StringComparer.Ordinal);
@@ -69,7 +79,7 @@ public sealed class Crawler : IDisposable
                     queue.Enqueue(link);
             }
 
-            crawledPages.Add(new CrawlResult(UrlNormalizer.Normalize(url), links));
+            crawledPages.Add(new CrawlResult(UrlNormalizer.Normalize(page.FinalUrl), links));
 
             if (CompletionCheck.IsComplete(context))
                 break;
@@ -87,7 +97,7 @@ public sealed class Crawler : IDisposable
     /// <param name="context">The crawl context the final (post-redirect) URL is checked against.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow.</returns>
-    private async Task<Page?> FetchAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
+    private async Task<Page?> FetchPageAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         try
         {

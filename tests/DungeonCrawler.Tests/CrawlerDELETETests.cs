@@ -1,4 +1,5 @@
 ﻿using DungeonCrawler.Models;
+using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.Utils;
 using Microsoft.AspNetCore.Builder;
@@ -139,7 +140,7 @@ public sealed class CrawlerDELETETests
 
         var results = await CrawlAsync(server.Url("/page/1"));
 
-        await Assert.That(results.Count).IsEqualTo(100);
+        await Assert.That(results.Count).IsEqualTo(MaxPagesCompletionCheck.DefaultMaxPages);
     }
 
     private static async Task<List<CrawlResult>> CrawlAsync(Uri startUrl)

@@ -8,9 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="*" />
-    <PackageReference Include="NSubstitute" Version="*" />
-    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="*" />
+    <PackageReference Include="Bogus" Version="35.6.5" />
+    <PackageReference Include="TUnit" Version="1.87.0" />
+    <PackageReference Include="NSubstitute" Version="6.2.0" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
   <ItemGroup>

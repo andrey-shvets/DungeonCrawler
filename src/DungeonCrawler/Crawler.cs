@@ -33,8 +33,8 @@ public sealed class Crawler : IDisposable
 
     public async Task<List<CrawlResult>> CrawlAsync(Uri startUrl, CancellationToken cancellationToken)
     {
-        var context = new CrawlContext(startUrl);
-        var results = new List<CrawlResult>();
+        var crawledPages = new List<CrawlResult>();
+        var context = new CrawlContext(startUrl, crawledPages);
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<Uri>();
         queue.Enqueue(startUrl);
@@ -69,13 +69,13 @@ public sealed class Crawler : IDisposable
                     queue.Enqueue(link);
             }
 
-            results.Add(new CrawlResult(UrlNormalizer.Normalize(url), links));
+            crawledPages.Add(new CrawlResult(UrlNormalizer.Normalize(url), links));
 
-            if (CompletionCheck.IsComplete(results.Count))
+            if (CompletionCheck.IsComplete(context))
                 break;
         }
 
-        return results;
+        return crawledPages;
     }
 
     public void Dispose() => HttpClient.Dispose();

@@ -237,6 +237,11 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | `RegexLinkExtractor` ignores `<base href>`; relative links resolve against the page URL | Phase 1 decision, pinned by a test |
 | Known regex limitations kept as skipped tests: anchors inside HTML comments are extracted; a `>` inside an earlier quoted attribute value hides the link | User decision; kept for future development |
 | Link order is not tested in `RegexLinkExtractorTests` | Requirement 8 (first-seen order) is produced by `Crawler`; covered in the `Crawler` tests |
+| `CrawlContext` references the crawled pages (`IReadOnlyList<CrawlResult> CrawledPages`); `Crawler` adds each page to the list the context references | User decision; components see the crawl state, not derived values |
+| `ICompletionCheck.IsComplete(CrawlContext context)` replaces `IsComplete(int visitedPageCount)` | User decision |
+| `CompletionCheck` renamed to `MaxPagesCompletionCheck`; the maximum is a constructor parameter (`ArgumentOutOfRangeException` when zero or negative), defaults to `DefaultMaxPages` = 1000, exposed as `MaxPages` | User decision; the Phase 1 100-page limit was not a rule. `BuildDefault()` uses the default, so the console host now stops after 1000 pages |
+| Test helper `CrawlContextBuilder`: `WithCrawledPages` and `WithRandomCrawledPages(count[, host])` add to the crawled pages (no override); `Build()` uses an empty list when none were added | User decision |
+| Random test data: Bogus (`Internet.UrlWithPath` with the given host, so generated URLs stay on reserved hosts) | User decision |
 | An empty query (`/a?`) is kept, not removed | RFC 3986 §6.2.3 / RFC 9110 §4.2.3 do not license removing an empty query; `/a?` and `/a` are different request targets |
 | `With…` methods throw `ArgumentNullException` on null; repeated calls: last value wins | |
 | `BuildDefault()` returns a ready `Crawler` with the standard components; it lives in a separate extensions class | User decision |
@@ -253,4 +258,8 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 - [x] Test helper `CrawlContextBuilder` (`tests/DungeonCrawler.Tests/Utils/`): `Configure()`, `WithStartUrl`, `Build()`, static `BuildDefault()` with `DefaultStartUrl` = `https://carlme.example.com/`
 - [x] `ScopeFilter`: 15 tests (18 cases) in `ScopeFilterTests`; guards added (null URL/context, relative URL); port bug found and fixed. Reviewed by user
 - [x] `RegexLinkExtractor` (renamed from `LinkExtractor` by the user): 24 tests (41 cases) in `RegexLinkExtractorTests`, 2 of them skipped as known limitations; eager guards added (null HTML/page URL, relative page URL); `data-href` bug found and fixed
+- [x] `MaxPagesCompletionCheck` (renamed from `CompletionCheck`)
+  - [x] Refactoring: `CrawlContext.CrawledPages`, `IsComplete(CrawlContext)`, configurable maximum (default 1000), `results` renamed to `crawledPages`, `CrawlContextBuilder` crawled pages with Bogus
+  - [x] Tests: 8 tests (17 cases) in `MaxPagesCompletionCheckTests`; no bugs found
+- [x] Package versions pinned in all `.csproj` files; `CLAUDE.md` tech stack corrected (`Version="*"` only in `Directory.Build.Props`)
 - [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written

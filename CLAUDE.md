@@ -22,7 +22,7 @@ A web crawler written in C# as a practice exercise. The requirements, architectu
 | Code coverage | Microsoft.Testing.Extensions.CodeCoverage (test project) |
 | Benchmarks | BenchmarkDotNet |
 | Analyzers | StyleCop.Analyzers, Microsoft.VisualStudio.Threading.Analyzers (`Directory.Build.Props`) |
-| Package versions | Floating (`Version="*"`) |
+| Package versions | Exact versions in `.csproj` files; `Version="*"` only in `Directory.Build.Props` |
 
 ## Repository Layout
 

@@ -1,6 +1,8 @@
-﻿namespace DungeonCrawler.StopConditions;
+﻿using DungeonCrawler.Models;
+
+namespace DungeonCrawler.StopConditions;
 
 public interface ICompletionCheck
 {
-    bool IsComplete(int visitedPageCount);
+    bool IsComplete(CrawlContext context);
 }

@@ -19,7 +19,7 @@ public static class CrawlerBuilderExtensions
                 .WithUrlFilter(new ScopeFilter())
                 .WithUrlNormalizer(new UrlNormalizer())
                 .WithLinkExtractor(new RegexLinkExtractor())
-                .WithCompletionCheck(new CompletionCheck())
+                .WithCompletionCheck(new MaxPagesCompletionCheck())
                 .WithErrorHandler(new ErrorHandler())
                 .Build();
     }

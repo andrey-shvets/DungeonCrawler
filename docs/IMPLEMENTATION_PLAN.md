@@ -207,6 +207,11 @@ Roy Osherove's convention: `UnitOfWork_StateUnderTest_ExpectedBehavior`. All thr
 
 Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.example.com`, `example.org`; RFC 2606).
 
+### Test Style
+
+- Objects are not created inside method arguments; each is assigned to a variable first (arrange, blank line, act, blank line, assert).
+- Values a test depends on (e.g. the start URL) are visible in the test itself, not hidden behind defaults such as `CrawlContextBuilder.BuildDefault()`. Defaults are used only where the value does not affect the outcome.
+
 ### Decisions
 
 | Decision | Rationale |
@@ -224,6 +229,9 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | All tracked text files use CRLF line endings; C# files are UTF-8 with BOM | Matches `.editorconfig` (`end_of_line = crlf`, `charset = utf-8-bom`); files had mixed LF/CRLF |
 | `UrlNormalizer` accepts only absolute URLs: `ArgumentNullException` for null, `ArgumentException` for a relative URI | Relative links are resolved by `LinkExtractor`, the only component that knows the page URL |
 | Bug fix: `UrlNormalizer` uppercases the hex digits of percent-encodings (RFC 3986 §6.2.2.1) | `/a%2fb` and `/a%2Fb` are the same URL but produced different visited keys |
+| `ScopeFilter` receives the raw (not normalized) link `Uri` | Current behaviour, kept by user decision |
+| `ScopeFilter` guards: `ArgumentNullException` for null URL or context, `ArgumentException` for a relative URL | Same contract as `UrlNormalizer` |
+| Bug fix: `ScopeFilter` treats a URL on its scheme's default port and a URL on a non-default port as different sites (`http://host:443` vs `https://host`, `https://host:80` vs `http://host`) | Previously allowed because the port numbers matched; requirement 2: a non-default port is a different site |
 | An empty query (`/a?`) is kept, not removed | RFC 3986 §6.2.3 / RFC 9110 §4.2.3 do not license removing an empty query; `/a?` and `/a` are different request targets |
 | `With…` methods throw `ArgumentNullException` on null; repeated calls: last value wins | |
 | `BuildDefault()` returns a ready `Crawler` with the standard components; it lives in a separate extensions class | User decision |
@@ -236,4 +244,6 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 - [x] Workflow agreed
 - [x] Phase 2 tests renamed to `<ClassName>DELETETests`
 - [x] Builder: interfaces extracted, `CrawlContext` added, `ScopeFilter` made stateless, `Crawler` owns its `HttpClient` (5 s timeout exposed as `Crawler.RequestTimeout`), `CrawlerBuilder` + `CrawlerBuilderExtensions.BuildDefault()`; console host, benchmark and `DELETETests` switched to the builder. Build clean (0 warnings), 55 tests pass, smoke run: 100 pages, none out of scope, exit code 0
-- [ ] `UrlNormalizer`: guards added; 30 tests (84 cases with parameters) in `UrlNormalizerTests`; hex-case bug found and fixed. Awaiting user review- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written
+- [x] `UrlNormalizer`: guards added; 30 tests (84 cases with parameters) in `UrlNormalizerTests`; hex-case bug found and fixed. Reviewed by user
+- [x] Test helper `CrawlContextBuilder` (`tests/DungeonCrawler.Tests/Utils/`): `Configure()`, `WithStartUrl`, `Build()`, static `BuildDefault()` with `DefaultStartUrl` = `https://carlme.example.com/`
+- [ ] `ScopeFilter`: 15 tests (18 cases) in `ScopeFilterTests`; guards added (null URL/context, relative URL); port bug found and fixed. Awaiting user review- [ ] `CrawlResult.Url` after redirects (requested vs. final URL; a redirect to an already-visited page currently produces a duplicate result) — deferred until `Crawler` tests are written

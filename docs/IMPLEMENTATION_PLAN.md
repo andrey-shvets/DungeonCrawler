@@ -171,7 +171,7 @@ Out of scope: concurrency, new features.
 
 ## Phase 3 — Testing and Refactoring
 
-**Status: in progress.**
+**Status: complete.**
 
 ### Scope (confirmed)
 
@@ -224,7 +224,7 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | `CrawlContext` holds the start URL. `Crawler` creates a new context at the start of every `CrawlAsync` and passes it to the filter on each call: `IUrlFilter.IsAllowed(Uri url, CrawlContext context)`. `ScopeFilter` implements `IUrlFilter` | The start URL is given once (to `CrawlAsync`); a crawler stays reusable for any start URL; `IsAllowed` fits both uses (extracted links and the final URL after a redirect) |
 | `Crawler` no longer receives an `HttpClient`; it creates its own with the request timeout and implements `IDisposable` to dispose it. Supersedes the Phase 2 decisions on passing `HttpClient` in and setting the timeout in the caller | Tests do not need an injected client (the local Kestrel server is reachable with any client); no ownership ambiguity |
 | The request timeout is a named value defined in one place; no magic numbers | User decision |
-| Request timeout changed from 10 s to 5 s; a timeout test is written against the 5 s value | User decision: keeps the timeout test reasonably short while the timeout is not configurable. The test and the timeout are to be revisited later |
+| Request timeout changed from 10 s to 5 s; a timeout test is written against the 5 s value | User decision: keeps the timeout test reasonably short |
 | `Crawler` constructor is `internal`; the builder is the only way to create a `Crawler` | User decision |
 | All tracked text files use CRLF line endings; C# files are UTF-8 with BOM | Matches `.editorconfig` (`end_of_line = crlf`, `charset = utf-8-bom`); files had mixed LF/CRLF |
 | `UrlNormalizer` accepts only absolute URLs: `ArgumentNullException` for null, `ArgumentException` for a relative URI | Relative links are resolved by `LinkExtractor`, the only component that knows the page URL |
@@ -235,7 +235,7 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | `RegexLinkExtractor` guards: `ArgumentNullException` for null HTML or page URL, `ArgumentException` for a relative page URL; thrown when `Extract` is called, not on enumeration | Same contract as `UrlNormalizer`; the iterator is in a private method so the checks run eagerly |
 | Bug fix: `RegexLinkExtractor` matches `href` only as a whole attribute name | `<a data-href="/x" href="/a">` returned `/x`; the regex now requires whitespace before `href` |
 | `RegexLinkExtractor` ignores `<base href>`; relative links resolve against the page URL | Phase 1 decision, pinned by a test |
-| Known regex limitations kept as skipped tests: anchors inside HTML comments are extracted; a `>` inside an earlier quoted attribute value hides the link | User decision; kept for future development |
+| Known regex limitations kept as skipped tests: anchors inside HTML comments are extracted; a `>` inside an earlier quoted attribute value hides the link | User decision |
 | Link order is not tested in `RegexLinkExtractorTests` | Requirement 8 (first-seen order) is produced by `Crawler`; covered in the `Crawler` tests |
 | `CrawlContext` references the crawled pages (`IReadOnlyList<CrawlResult> CrawledPages`); `Crawler` adds each page to the list the context references | User decision; components see the crawl state, not derived values |
 | `ICompletionCheck.IsComplete(CrawlContext context)` replaces `IsComplete(int visitedPageCount)` | User decision |
@@ -245,10 +245,11 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
 | Bug fix: `CrawlResult.Url` is the final (post-redirect) URL; a page whose final URL was already visited is discarded | User decision (option a); previously the requested URL was reported and a redirect to a visited page reported that page twice. Requirement 8: each visited URL appears once |
 | `Crawler` guards: `ArgumentNullException` for a null start URL, `ArgumentException` for a relative one | Same contract as the other components; previously the calls failed only inside `UrlNormalizer` |
 | `CrawlerTests` use a local `TestWebServer` (`127.0.0.1`), a second server on another port as the external site, the real filter, normalizer, extractor and completion check, and an NSubstitute `IErrorHandler` | Substituting URL components would test `Crawler` against hand-written URL behaviour |
+| `CrawlerTests` do not check the order of crawled pages; the per-page link order (requirement 8, first-seen order) is still checked | User decision; tests do not depend on the order in which pages are crawled. Link order within a page comes from one pass over that page's HTML |
 | `TestWebServer.RequestedPaths` logs every received request (path and query) | Tests check which pages were requested, not only which were returned |
 | `Crawler.RequestTimeout` is public | User decision; tests derive delays from it |
 | `ErrorHandler` (no-op) replaced by `ConsoleErrorHandler`: writes `{url}: {exception type}: {message}` as one line to a `TextWriter` (parameterless constructor: `Console.Error`); used by `BuildDefault()` | User decision; extends the Phase 3 scope and supersedes Phase 1 requirement 6 "does nothing for now". stderr keeps the results on stdout clean |
-| `ConsoleErrorHandler` wraps its writer with `TextWriter.Synchronized` | The crawler is sequential now but will not stay sequential (user); concurrent `Handle` calls must not interleave lines |
+| `ConsoleErrorHandler` wraps its writer with `TextWriter.Synchronized` | Concurrent `Handle` calls must not interleave lines |
 | `ConsoleErrorHandler` guards: `ArgumentNullException` for null URL or exception, `ArgumentException` for a relative URL | Same contract as the other components |
 | Tests collect errors with an NSubstitute `IErrorHandler`; no collecting handler (list, event or channel) in production code | User decision |
 | An empty query (`/a?`) is kept, not removed | RFC 3986 §6.2.3 / RFC 9110 §4.2.3 do not license removing an empty query; `/a?` and `/a` are different request targets |
@@ -272,7 +273,23 @@ Tests do not use real hosts. They use generic reserved hosts (e.g. `carlme.examp
   - [x] Tests: 8 tests (17 cases) in `MaxPagesCompletionCheckTests`; no bugs found
 - [x] Package versions pinned in all `.csproj` files; `CLAUDE.md` tech stack corrected (`Version="*"` only in `Directory.Build.Props`)
 - [x] `CrawlResult.Url` after redirects: decided and fixed in the `Crawler` cycle (final URL reported; redirect to an already visited page discarded)
-- [ ] `Crawler`: 27 tests (32 cases) in `CrawlerTests`; `TestWebServer.RequestedPaths` added; guards added (null/relative start URL); redirect bugs found and fixed; `CrawlerDELETETests` redirect expectation updated to the final URL. Postponed by the user until `ErrorHandler` is done; not reviewed yet
+- [x] `Crawler`: 28 tests (33 cases) in `CrawlerTests`, including a response without `Content-Type` (added after the coverage run); `TestWebServer.RequestedPaths` and `MapContentWithoutContentType` added; guards added (null/relative start URL); redirect bugs found and fixed. Reviewed by user
+- [x] Coverage (builder excluded, not under test): line 97.7%, branch 95.3%. Uncovered: `ConsoleErrorHandler` parameterless constructor (`Console.Error`), the `RequestMessage` null fallback in `Crawler.FetchPageAsync` (not reachable with `HttpClient`), one branch of the exception filter. Accepted by the user
 - [x] `ConsoleErrorHandler` (replaces the no-op `ErrorHandler`)
   - [x] Implementation; `BuildDefault()` switched to it
   - [x] Tests: 8 tests (9 cases) in `ConsoleErrorHandlerTests`; guards added (null URL/exception, relative URL)
+- [x] All `DELETETests` deleted by the user
+- [x] Phase 3 declared complete by the user
+
+### Working Notes
+
+- Files: CRLF line endings everywhere; C# files UTF-8 with BOM (`.editorconfig`). Tools that write LF must be followed by a conversion.
+- Build: `dotnet build -p:EnforceCodeStyleInBuild=true`. Tests: `dotnet test`. One class: `dotnet test --project tests/DungeonCrawler.Tests -- --treenode-filter "/*/*/<ClassName>/*"`.
+- Coverage:
+  ```
+  dotnet test --project tests/DungeonCrawler.Tests --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+  reportgenerator -reports:TestResults/coverage.cobertura.xml -targetdir:TestResults/coverage-report "-classfilters:-System.Text.RegularExpressions.Generated*;-DungeonCrawler.Utils.CrawlerBuilder*" "-assemblyfilters:-DungeonCrawler.TestCore" "-reporttypes:Html;TextSummary"
+  ```
+  The `RegexGenerator.g.cs does not exist` messages are expected (generated source is not on disk).
+- Test helpers: `CrawlContextBuilder` (test project, `Utils/`), `TestWebServer` with `RequestedPaths` and the `Map…` route helpers (`DungeonCrawler.TestCore`). Errors are collected in tests with an NSubstitute `IErrorHandler`.
+- Final state: build clean (0 warnings), 202 tests: 200 passed, 2 skipped, 0 failed.

@@ -58,10 +58,14 @@ public sealed class Crawler : IDisposable
                 continue;
 
             var finalVisitedKey = UrlNormalizer.ToVisitedKey(page.FinalUrl);
+            var isRedirected = finalVisitedKey != visitedKey;
 
-            // A redirect to an already visited page would report that page twice.
-            if (finalVisitedKey != visitedKey && !visited.Add(finalVisitedKey))
+            // Skip the page when the request was redirected to a page that is already visited.
+            if (isRedirected && !visited.Add(finalVisitedKey))
                 continue;
+
+            if (page.Error is not null)
+                ErrorHandler.Handle(page.FinalUrl, page.Error);
 
             var links = new List<string>();
             var seenLinks = new HashSet<string>(StringComparer.Ordinal);
@@ -91,36 +95,73 @@ public sealed class Crawler : IDisposable
     public void Dispose() => HttpClient.Dispose();
 
     /// <summary>
-    /// Fetches a page and reads its HTML content.
+    /// Fetches a page and reads its HTML content. A failed request, a timeout, an error status code and unreadable content make the page fail to load;
+    /// any other exception, including a cancellation requested by the caller, propagates.
     /// </summary>
     /// <param name="url">The URL to fetch.</param>
     /// <param name="context">The crawl context the final (post-redirect) URL is checked against.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow.</returns>
+    /// <returns>
+    /// The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow.
+    /// A page that failed to load has empty HTML and carries the error.
+    /// </returns>
     private async Task<Page?> FetchPageAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
+        HttpResponseMessage response;
+
         try
         {
-            using var response = await HttpClient.GetAsync(url, cancellationToken);
+            response = await HttpClient.GetAsync(url, cancellationToken);
+        }
+        catch (HttpRequestException exception)
+        {
+            return new Page(url, string.Empty, exception);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient.Timeout elapsed; a cancellation requested by the caller propagates.
+            return new Page(url, string.Empty, exception);
+        }
+
+        using (response)
+        {
             var finalUrl = response.RequestMessage?.RequestUri ?? url;
 
             if (!UrlFilter.IsAllowed(finalUrl, context))
                 return null;
 
-            response.EnsureSuccessStatusCode();
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = $"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase}).";
+                var statusCodeError = new HttpRequestException(message, inner: null, response.StatusCode);
+
+                return new Page(finalUrl, string.Empty, statusCodeError);
+            }
 
             var isHtml = string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase);
-            var html = isHtml ? await response.Content.ReadAsStringAsync(cancellationToken) : string.Empty;
 
-            return new Page(finalUrl, html);
-        }
-        catch (Exception exception) when (exception is HttpRequestException || exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            ErrorHandler.Handle(url, exception);
+            if (!isHtml)
+                return new Page(finalUrl, string.Empty);
 
-            return new Page(url, string.Empty);
+            try
+            {
+                var html = await response.Content.ReadAsStringAsync(cancellationToken);
+
+                return new Page(finalUrl, html);
+            }
+            catch (InvalidOperationException exception)
+            {
+                // Thrown when the charset in the Content-Type header is not supported.
+                return new Page(finalUrl, string.Empty, exception);
+            }
         }
     }
 
-    private sealed record Page(Uri FinalUrl, string Html);
+    /// <summary>
+    /// A fetched page.
+    /// </summary>
+    /// <param name="FinalUrl">The URL after redirects; the requested URL when no response was received.</param>
+    /// <param name="Html">The HTML content; empty for non-HTML content and for a page that failed to load.</param>
+    /// <param name="Error">The error that made the page fail to load, or <see langword="null"/> when it loaded.</param>
+    private sealed record Page(Uri FinalUrl, string Html, Exception? Error = null);
 }

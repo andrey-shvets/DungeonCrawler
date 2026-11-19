@@ -22,6 +22,41 @@ public static class EndpointRouteBuilderExtensions
     }
 
     /// <summary>
+    /// Maps a GET route that responds with the given body and no <c>Content-Type</c> header.
+    /// </summary>
+    /// <param name="endpoints">The route builder.</param>
+    /// <param name="path">The route path.</param>
+    /// <param name="body">The response body.</param>
+    /// <returns>The route builder, for chaining.</returns>
+    public static IEndpointRouteBuilder MapContentWithoutContentType(this IEndpointRouteBuilder endpoints, string path, string body)
+    {
+        endpoints.MapGet(path, (HttpContext context) => context.Response.WriteAsync(body));
+
+        return endpoints;
+    }
+
+    /// <summary>
+    /// Maps a GET route that responds with the given body and sends the <c>Content-Type</c> header exactly as given.
+    /// Unlike <see cref="MapContent"/>, the value is not validated, so an unsupported charset is kept.
+    /// </summary>
+    /// <param name="endpoints">The route builder.</param>
+    /// <param name="path">The route path.</param>
+    /// <param name="body">The response body.</param>
+    /// <param name="contentType">The <c>Content-Type</c> header value.</param>
+    /// <returns>The route builder, for chaining.</returns>
+    public static IEndpointRouteBuilder MapContentWithRawContentType(this IEndpointRouteBuilder endpoints, string path, string body, string contentType)
+    {
+        endpoints.MapGet(path, (HttpContext context) =>
+        {
+            context.Response.ContentType = contentType;
+
+            return context.Response.WriteAsync(body);
+        });
+
+        return endpoints;
+    }
+
+    /// <summary>
     /// Maps a GET route that responds with the given HTML.
     /// </summary>
     /// <param name="endpoints">The route builder.</param>

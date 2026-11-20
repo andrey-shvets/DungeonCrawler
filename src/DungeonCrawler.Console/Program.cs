@@ -6,29 +6,52 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length != 1 || !TryParseStartUrl(args[0], out var startUrl))
+        if (!CommandLineOptions.TryParse(args, out var options))
         {
-            await System.Console.Error.WriteLineAsync("Usage: DungeonCrawler.Console <start-url>  (absolute http or https URL)");
+            await System.Console.Error.WriteLineAsync(CommandLineOptions.Usage);
 
             return 1;
         }
 
-        using var crawler = CrawlerBuilder.BuildDefault(allowedHosts: [startUrl.Authority]);
+        Crawler crawler;
 
-        var results = await crawler.CrawlAsync(startUrl, CancellationToken.None);
-
-        foreach (var result in results)
+        try
         {
-            await System.Console.Out.WriteLineAsync(result.Url);
+            crawler = CrawlerBuilder.BuildDefault(options!.AllowedHosts, options.BlockedHosts);
+        }
+        catch (ArgumentException exception)
+        {
+            await System.Console.Error.WriteLineAsync(exception.Message);
+            await System.Console.Error.WriteLineAsync(CommandLineOptions.Usage);
 
-            foreach (var link in result.Links)
-                await System.Console.Out.WriteLineAsync($"  {link}");
+            return 1;
+        }
+
+        using (crawler)
+        {
+            await WriteSummaryAsync(options);
+
+            var results = await crawler.CrawlAsync(options.StartUrl, CancellationToken.None);
+
+            foreach (var result in results)
+            {
+                await System.Console.Out.WriteLineAsync(result.Url);
+
+                foreach (var link in result.Links)
+                    await System.Console.Out.WriteLineAsync($"  {link}");
+            }
         }
 
         return 0;
     }
 
-    private static bool TryParseStartUrl(string value, out Uri startUrl) =>
-        Uri.TryCreate(value, UriKind.Absolute, out startUrl!)
-        && (startUrl.Scheme == Uri.UriSchemeHttp || startUrl.Scheme == Uri.UriSchemeHttps);
+    private static async Task WriteSummaryAsync(CommandLineOptions options)
+    {
+        var error = System.Console.Error;
+
+        await error.WriteLineAsync($"Start URL: {options.StartUrl}");
+        await error.WriteLineAsync($"Allowed hosts: {string.Join(", ", options.AllowedHosts)}");
+        await error.WriteLineAsync($"Blocked hosts: {(options.BlockedHosts.Count == 0 ? "none" : string.Join(", ", options.BlockedHosts))}");
+        await error.WriteLineAsync($"Time limit: {CrawlerBuilder.DefaultTimeLimit}");
+    }
 }

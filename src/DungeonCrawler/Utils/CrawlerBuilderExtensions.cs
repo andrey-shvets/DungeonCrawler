@@ -10,8 +10,13 @@ public static class CrawlerBuilderExtensions
     extension(CrawlerBuilder)
     {
         /// <summary>
+        /// Gets the time after which a crawler created by <see cref="BuildDefault"/> completes the crawl.
+        /// </summary>
+        public static TimeSpan DefaultTimeLimit => TimeSpan.FromMinutes(5);
+
+        /// <summary>
         /// Creates a crawler with the standard components. The URL filter allows http and https URLs, only on the whitelisted hosts when any are given,
-        /// and not on the blacklisted hosts.
+        /// and not on the blacklisted hosts. The crawl completes after <see cref="DefaultTimeLimit"/>; there is no page limit.
         /// </summary>
         /// <param name="allowedHosts">The whitelisted <c>host</c> or <c>host:port</c> entries; <see langword="null"/> or empty allows every host.</param>
         /// <param name="blockedHosts">The blacklisted <c>host</c> or <c>host:port</c> entries; <see langword="null"/> or empty blocks no host.</param>
@@ -31,7 +36,7 @@ public static class CrawlerBuilderExtensions
                 .WithUrlFilter(urlFilter)
                 .WithUrlNormalizer(urlNormalizer)
                 .WithLinkExtractor(new RegexLinkExtractor())
-                .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
+                .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterTime(CrawlerBuilder.DefaultTimeLimit).Build())
                 .WithProgressHandler(new ConsoleProgressHandler())
                 .Build();
         }

@@ -18,10 +18,17 @@ public sealed record CrawlContext(
     ConcurrentDictionary<string, byte> VisitedUrls,
     long StartTimestamp)
 {
+    private int _pendingUrlCount;
+
     /// <summary>
     /// Gets the time elapsed since the start of the crawl.
     /// </summary>
     public TimeSpan Elapsed => Stopwatch.GetElapsedTime(StartTimestamp);
+
+    /// <summary>
+    /// Gets the number of URLs that are queued or being processed.
+    /// </summary>
+    public int PendingUrlCount => Volatile.Read(ref _pendingUrlCount);
 
     private ConcurrentDictionary<object, object> States { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -41,4 +48,8 @@ public sealed record CrawlContext(
 
         return (T)States.GetOrAdd(owner, static (_, create) => create(), create);
     }
+
+    internal int AddPendingUrl() => Interlocked.Increment(ref _pendingUrlCount);
+
+    internal int RemovePendingUrl() => Interlocked.Decrement(ref _pendingUrlCount);
 }

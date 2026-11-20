@@ -21,7 +21,7 @@ public sealed class ConsoleProgressHandlerTests
 
         handler.OnPageFetched(page, CrawlContextBuilder.BuildDefault());
 
-        await Assert.That(ReadLines(writer)).IsEquivalentTo(["https://carlme.example.com/a: 2 links"]);
+        await Assert.That(ReadLines(writer)).IsEquivalentTo(["[00:00:00, 0 crawled, 0 pending] https://carlme.example.com/a: 2 links"]);
     }
 
     [Test]
@@ -34,7 +34,7 @@ public sealed class ConsoleProgressHandlerTests
 
         handler.OnPageFetched(page, CrawlContextBuilder.BuildDefault());
 
-        await Assert.That(ReadLines(writer)).IsEquivalentTo(["https://carlme.example.com/a: HttpRequestException: Response status code does not indicate success: 404 (Not Found)."]);
+        await Assert.That(ReadLines(writer)).IsEquivalentTo(["[00:00:00, 0 crawled, 0 pending] https://carlme.example.com/a: HttpRequestException: Response status code does not indicate success: 404 (Not Found)."]);
     }
 
     [Test]
@@ -47,7 +47,7 @@ public sealed class ConsoleProgressHandlerTests
 
         handler.OnPageFetched(page, CrawlContextBuilder.BuildDefault());
 
-        await Assert.That(ReadLines(writer)).IsEquivalentTo([$"https://carlme.example.com/a: {expectedTypeName}: Request failed"]);
+        await Assert.That(ReadLines(writer)).IsEquivalentTo([$"[00:00:00, 0 crawled, 0 pending] https://carlme.example.com/a: {expectedTypeName}: Request failed"]);
     }
 
     [Test]
@@ -63,9 +63,9 @@ public sealed class ConsoleProgressHandlerTests
 
         string[] expectedLines =
         [
-            "https://carlme.example.com/a: 0 links",
-            "https://carlme.example.com/b: HttpRequestException: Request failed",
-            "https://example.org/c: 1 links",
+            "[00:00:00, 0 crawled, 0 pending] https://carlme.example.com/a: 0 links",
+            "[00:00:00, 0 crawled, 0 pending] https://carlme.example.com/b: HttpRequestException: Request failed",
+            "[00:00:00, 0 crawled, 0 pending] https://example.org/c: 1 links",
         ];
         await Assert.That(ReadLines(writer)).IsEquivalentTo(expectedLines);
     }
@@ -80,7 +80,7 @@ public sealed class ConsoleProgressHandlerTests
 
         await Task.WhenAll(pages.Select(page => Task.Run(() => handler.OnPageFetched(page, context))));
 
-        var expectedLines = Enumerable.Range(1, 10).Select(number => $"https://carlme.example.com/{number}: 0 links");
+        var expectedLines = Enumerable.Range(1, 10).Select(number => $"[00:00:00, 0 crawled, 0 pending] https://carlme.example.com/{number}: 0 links");
         await Assert.That(ReadLines(writer)).IsEquivalentTo(expectedLines);
     }
 
@@ -110,6 +110,23 @@ public sealed class ConsoleProgressHandlerTests
     }
 
     [Test]
+    public async Task OnPageFetched_ContextWithCrawledPagesAndElapsedTime_WritesThemBeforeTheUrl()
+    {
+        using var writer = new StringWriter();
+        var handler = new ConsoleProgressHandler(writer);
+        var context = CrawlContextBuilder.Configure()
+            .WithStartUrl(CrawlContextBuilder.DefaultStartUrl)
+            .WithRandomCrawledPages(152)
+            .WithElapsed(TimeSpan.FromMinutes(83))
+            .Build();
+
+        handler.OnPageFetched(new FetchedPage(new Uri("https://carlme.example.com/a"), []), context);
+
+        await Assert.That(ReadLines(writer).Single()).StartsWith("[01:23:");
+        await Assert.That(ReadLines(writer).Single()).EndsWith(", 152 crawled, 0 pending] https://carlme.example.com/a: 0 links");
+    }
+
+    [Test]
     public async Task OnCrawlStarted_AnyContext_WritesLineWithStartUrl()
     {
         using var writer = new StringWriter();
@@ -133,7 +150,7 @@ public sealed class ConsoleProgressHandlerTests
 
         handler.OnCrawlFinished(context, "Page limit reached: 3 pages");
 
-        await Assert.That(ReadLines(writer).Single()).StartsWith("Crawl finished: Page limit reached: 3 pages; 3 pages, 0 errors, 02:00:");
+        await Assert.That(ReadLines(writer).Last()).StartsWith("Crawl finished: Page limit reached: 3 pages; 3 pages, 0 errors, 02:00:");
     }
 
     [Test]

@@ -1,5 +1,4 @@
-﻿using DungeonCrawler.Filters;
-using DungeonCrawler.Normalizers;
+﻿using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
 using DungeonCrawler.ProgressHandlers;
 
@@ -12,7 +11,7 @@ public static class CrawlerBuilderExtensions
         /// <summary>
         /// Gets the time after which a crawler created by <see cref="BuildDefault"/> completes the crawl.
         /// </summary>
-        public static TimeSpan DefaultTimeLimit => TimeSpan.FromMinutes(5);
+        public static TimeSpan DefaultTimeLimit => TimeSpan.FromMinutes(10);
 
         /// <summary>
         /// Creates a crawler with the standard components. The URL filter allows http and https URLs, only on the whitelisted hosts when any are given,

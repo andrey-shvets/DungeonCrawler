@@ -28,7 +28,7 @@ public sealed class RobotsTxtFilter : IUrlFilter
     /// <summary>
     /// Loads the robots.txt rules of an origin. Placeholder: returns rules that allow every URL without fetching robots.txt.
     /// </summary>
-    /// <param name="origin">The scheme, host and port, for example <c>https://books.toscrape.com</c>.</param>
+    /// <param name="origin">The scheme, host and port, for example <c>https://example.com</c>.</param>
     /// <returns>The rules of the origin.</returns>
     private static Task<RobotsTxtRules> LoadRulesAsync(string origin) => Task.FromResult(RobotsTxtRules.AllowAll);
 }

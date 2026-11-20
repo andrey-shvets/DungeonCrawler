@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Sockets;
 using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
@@ -581,6 +582,26 @@ public sealed class CrawlerTests
             ProgressHandler.OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == startUrl), Arg.Any<CrawlContext>());
             ProgressHandler.OnCrawlFinished(Arg.Any<CrawlContext>(), Arg.Any<string>());
         });
+    }
+
+    [Test]
+    public async Task CrawlAsync_PagesLinkingToEachOther_ReportsPendingUrlsWhileCrawlingAndNoneAtTheFinish()
+    {
+        await using var server = await TestWebServer.StartAsync(app =>
+        {
+            app.MapHtml("/", """<a href="/a">A</a><a href="/b">B</a>""");
+            app.MapHtml("/a", """<a href="/">Home</a>""");
+            app.MapHtml("/b", """<a href="/">Home</a>""");
+        });
+        var pendingCounts = new ConcurrentBag<int>();
+        ProgressHandler.When(handler => handler.OnPageFetched(Arg.Any<FetchedPage>(), Arg.Any<CrawlContext>()))
+            .Do(call => pendingCounts.Add(call.Arg<CrawlContext>().PendingUrlCount));
+        using var crawler = CreateCrawler(server.BaseUrl);
+
+        await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        await Assert.That(pendingCounts).All(count => count >= 1);
+        ProgressHandler.Received(1).OnCrawlFinished(Arg.Is<CrawlContext>(context => context.PendingUrlCount == 0), Arg.Any<string>());
     }
 
     [Test]

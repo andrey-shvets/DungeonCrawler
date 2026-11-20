@@ -1,4 +1,5 @@
-﻿using DungeonCrawler.Utils;
+﻿using DungeonCrawler.Models;
+using DungeonCrawler.Utils;
 
 namespace DungeonCrawler.Console;
 
@@ -32,17 +33,26 @@ internal static class Program
             await WriteSummaryAsync(options);
 
             var results = await crawler.CrawlAsync(options.StartUrl, CancellationToken.None);
+            var resultsPath = Path.GetFullPath($"crawl-results-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
 
-            foreach (var result in results)
-            {
-                await System.Console.Out.WriteLineAsync(result.Url);
-
-                foreach (var link in result.Links)
-                    await System.Console.Out.WriteLineAsync($"  {link}");
-            }
+            await WriteResultsAsync(results, resultsPath);
+            await System.Console.Out.WriteLineAsync($"{results.Count} pages, {results.Sum(result => result.Links.Count)} links. See {resultsPath}");
         }
 
         return 0;
+    }
+
+    private static async Task WriteResultsAsync(IEnumerable<CrawlResult> results, string path)
+    {
+        await using var writer = File.CreateText(path);
+
+        foreach (var result in results)
+        {
+            await writer.WriteLineAsync(result.Url);
+
+            foreach (var link in result.Links)
+                await writer.WriteLineAsync($"  {link}");
+        }
     }
 
     private static async Task WriteSummaryAsync(CommandLineOptions options)

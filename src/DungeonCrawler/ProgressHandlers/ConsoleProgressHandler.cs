@@ -4,7 +4,8 @@ namespace DungeonCrawler.ProgressHandlers;
 
 /// <summary>
 /// Writes one line when the crawl starts, one per fetched page and one when the crawl finishes.
-/// A page line has the URL and the number of links, or the URL, the exception type and the exception message for a page that failed to load.
+/// A page line starts with the elapsed time and the numbers of crawled and pending pages, followed by the URL and the number of links,
+/// or the URL, the exception type and the exception message for a page that failed to load.
 /// </summary>
 public sealed class ConsoleProgressHandler : IProgressHandler
 {
@@ -42,11 +43,11 @@ public sealed class ConsoleProgressHandler : IProgressHandler
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(context);
 
-        var line = page.Error is null
-            ? $"{page.FinalUrl}: {page.Links.Count} links"
-            : $"{page.FinalUrl}: {page.Error.GetType().Name}: {page.Error.Message}";
+        var result = page.Error is null
+            ? $"{page.Links.Count} links"
+            : $"{page.Error.GetType().Name}: {page.Error.Message}";
 
-        Writer.WriteLine(line);
+        Writer.WriteLine($"[{context.Elapsed:hh\\:mm\\:ss}, {context.CrawledPages.Count} crawled, {context.PendingUrlCount} pending] {page.FinalUrl}: {result}");
     }
 
     /// <inheritdoc/>
@@ -55,6 +56,7 @@ public sealed class ConsoleProgressHandler : IProgressHandler
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(reason);
 
+        Writer.WriteLine($"NEW ACHIEVEMENT!");
         Writer.WriteLine($"Crawl finished: {reason}; {context.CrawledPages.Count} pages, {context.Errors.Count} errors, {context.Elapsed:hh\\:mm\\:ss\\.fff}");
     }
 }

@@ -81,7 +81,7 @@ public sealed class Crawler : IDisposable
 
         var channel = Channel.CreateUnbounded<Uri>();
 
-        var pendingUrls = 1;
+        context.AddPendingUrl();
         string? completionReason = null;
         channel.Writer.TryWrite(startUrl);
 
@@ -111,7 +111,7 @@ public sealed class Crawler : IDisposable
                     if (!await UrlFilter.IsAllowedToCrawlAsync(link, context, token))
                         continue;
 
-                    Interlocked.Increment(ref pendingUrls);
+                    context.AddPendingUrl();
                     channel.Writer.TryWrite(link);
                 }
 
@@ -128,7 +128,7 @@ public sealed class Crawler : IDisposable
             }
             finally
             {
-                if (Interlocked.Decrement(ref pendingUrls) == 0)
+                if (context.RemovePendingUrl() == 0)
                     channel.Writer.TryComplete();
             }
         });

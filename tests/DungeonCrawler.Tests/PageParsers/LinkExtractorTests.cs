@@ -247,7 +247,7 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     }
 
     [Test]
-    [Skip("Regex extraction does not recognise HTML comments")]
+    [Skip("Links are extracted without an HTML parser, so HTML comments are not recognised")]
     public async Task ExtractAsync_AnchorInsideHtmlComment_ReturnsNoLinks()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
@@ -259,7 +259,7 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     }
 
     [Test]
-    [Skip("Regex extraction does not recognise '>' inside quoted attribute values")]
+    [Skip("Links are extracted without an HTML parser, so a '>' inside a quoted attribute value ends the tag")]
     public async Task ExtractAsync_GreaterThanSignInEarlierAttributeValue_ReturnsLink()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");

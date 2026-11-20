@@ -257,7 +257,6 @@ public sealed class TestSiteGenerator
             .Append("</nav>\n</header>\n<nav class=\"breadcrumbs\">\n").Append(breadcrumbs).Append("</nav>\n<main>\n")
             .Append(main);
 
-        // Body text up to the target size, leaving room for the footer.
         while (page.Length < targetSize - FooterSize)
             page.Append("<p>").Append(Text(60)).Append("</p>\n");
 

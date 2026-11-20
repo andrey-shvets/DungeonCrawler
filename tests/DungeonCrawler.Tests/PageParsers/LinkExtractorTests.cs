@@ -1,4 +1,5 @@
-﻿using DungeonCrawler.PageParsers;
+﻿using System.Text;
+using DungeonCrawler.PageParsers;
 
 namespace DungeonCrawler.Tests.PageParsers;
 
@@ -21,33 +22,33 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Arguments("""<a href="/a">A</a>""")]
     [Arguments("""<a href='/a'>A</a>""")]
     [Arguments("""<a href=/a>A</a>""")]
-    public async Task Extract_AnchorWithQuotedOrUnquotedHref_ReturnsLink(string html)
+    public async Task ExtractAsync_AnchorWithQuotedOrUnquotedHref_ReturnsLink(string html)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
 
     [Test]
-    public async Task Extract_UppercaseTagAndAttribute_ReturnsLink()
+    public async Task ExtractAsync_UppercaseTagAndAttribute_ReturnsLink()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<A HREF="/a">A</A>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
 
     [Test]
-    public async Task Extract_AnchorWithAttributesBeforeHref_ReturnsLink()
+    public async Task ExtractAsync_AnchorWithAttributesBeforeHref_ReturnsLink()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a class="nav" id="first" href="/a">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
@@ -57,22 +58,22 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Arguments("<a\thref=\"/a\">A</a>")]
     [Arguments("<a href = \"/a\">A</a>")]
     [Arguments("<a href=\r\n\"/a\">A</a>")]
-    public async Task Extract_WhitespaceInsideAnchorTag_ReturnsLink(string html)
+    public async Task ExtractAsync_WhitespaceInsideAnchorTag_ReturnsLink(string html)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
 
     [Test]
-    public async Task Extract_DuplicateAnchors_ReturnsEachOccurrence()
+    public async Task ExtractAsync_DuplicateAnchors_ReturnsEachOccurrence()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a href="/a">A</a><a href="/a">A again</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a", "https://carlme.example.com/a"]);
     }
@@ -81,22 +82,22 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Arguments("")]
     [Arguments("plain text")]
     [Arguments("<p>Paragraph <b>bold</b></p>")]
-    public async Task Extract_HtmlWithoutAnchors_ReturnsNoLinks(string html)
+    public async Task ExtractAsync_HtmlWithoutAnchors_ReturnsNoLinks(string html)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEmpty();
     }
 
     [Test]
-    public async Task Extract_AnchorWithoutHref_ReturnsNoLinks()
+    public async Task ExtractAsync_AnchorWithoutHref_ReturnsNoLinks()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a name="top">Top</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEmpty();
     }
@@ -104,33 +105,33 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Test]
     [Arguments("""<link rel="stylesheet" href="/style.css">""")]
     [Arguments("""<map name="m"><area shape="rect" coords="0,0,1,1" href="/a"></map>""")]
-    public async Task Extract_HrefOnNonAnchorTag_ReturnsNoLinks(string html)
+    public async Task ExtractAsync_HrefOnNonAnchorTag_ReturnsNoLinks(string html)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEmpty();
     }
 
     [Test]
-    public async Task Extract_BaseHrefPresent_ResolvesAgainstPageUrl()
+    public async Task ExtractAsync_BaseHrefPresent_ResolvesAgainstPageUrl()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<head><base href="https://example.org/"></head><body><a href="b">B</a></body>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/dir/b"]);
     }
 
     [Test]
-    public async Task Extract_AttributeNameEndingWithHref_ReturnsValueOfHrefAttribute()
+    public async Task ExtractAsync_AttributeNameEndingWithHref_ReturnsValueOfHrefAttribute()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a data-href="/other" href="/a">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
@@ -138,11 +139,11 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Test]
     [Arguments("""<a href="/a?x=1&amp;y=2">A</a>""", "https://carlme.example.com/a?x=1&y=2")]
     [Arguments("""<a href="/a&#x2F;b">A</a>""", "https://carlme.example.com/a/b")]
-    public async Task Extract_HrefWithHtmlEntities_ReturnsDecodedLink(string html, string expectedLink)
+    public async Task ExtractAsync_HrefWithHtmlEntities_ReturnsDecodedLink(string html, string expectedLink)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo([expectedLink]);
     }
@@ -150,11 +151,11 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Test]
     [Arguments("<a href=\" /a \">A</a>")]
     [Arguments("<a href=\"\n\t/a\r\n\">A</a>")]
-    public async Task Extract_HrefWithSurroundingWhitespace_ReturnsTrimmedLink(string html)
+    public async Task ExtractAsync_HrefWithSurroundingWhitespace_ReturnsTrimmedLink(string html)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
@@ -164,56 +165,56 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Arguments("../b", "https://carlme.example.com/b")]
     [Arguments("/b", "https://carlme.example.com/b")]
     [Arguments("?q=2", "https://carlme.example.com/dir/page?q=2")]
-    public async Task Extract_RelativeHref_ResolvesAgainstPageUrl(string href, string expectedLink)
+    public async Task ExtractAsync_RelativeHref_ResolvesAgainstPageUrl(string href, string expectedLink)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = $"""<a href="{href}">B</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo([expectedLink]);
     }
 
     [Test]
-    public async Task Extract_FragmentOnlyHref_ReturnsPageUrlWithFragment()
+    public async Task ExtractAsync_FragmentOnlyHref_ReturnsPageUrlWithFragment()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a href="#top">Top</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/dir/page?x=1#top"]);
     }
 
     [Test]
-    public async Task Extract_EmptyHref_ReturnsPageUrl()
+    public async Task ExtractAsync_EmptyHref_ReturnsPageUrl()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a href="">Self</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/dir/page?x=1"]);
     }
 
     [Test]
-    public async Task Extract_ProtocolRelativeHref_UsesPageScheme()
+    public async Task ExtractAsync_ProtocolRelativeHref_UsesPageScheme()
     {
         var pageUrl = new Uri("http://carlme.example.com/dir/page?x=1");
         var html = """<a href="//example.org/a">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["http://example.org/a"]);
     }
 
     [Test]
-    public async Task Extract_AbsoluteHrefToOtherHost_ReturnsLinkUnchanged()
+    public async Task ExtractAsync_AbsoluteHrefToOtherHost_ReturnsLinkUnchanged()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a href="https://example.org/a?q=1">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://example.org/a?q=1"]);
     }
@@ -224,74 +225,74 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     [Arguments("javascript:void(0)")]
     [Arguments("data:text/html,hello")]
     [Arguments("ftp://example.org/a")]
-    public async Task Extract_HrefWithNonHttpScheme_ReturnsNoLinks(string href)
+    public async Task ExtractAsync_HrefWithNonHttpScheme_ReturnsNoLinks(string href)
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = $"""<a href="{href}">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEmpty();
     }
 
     [Test]
-    public async Task Extract_InvalidHref_ReturnsNoLinks()
+    public async Task ExtractAsync_InvalidHref_ReturnsNoLinks()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a href="http://[bad">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEmpty();
     }
 
     [Test]
     [Skip("Regex extraction does not recognise HTML comments")]
-    public async Task Extract_AnchorInsideHtmlComment_ReturnsNoLinks()
+    public async Task ExtractAsync_AnchorInsideHtmlComment_ReturnsNoLinks()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<!-- <a href="/a">A</a> -->""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEmpty();
     }
 
     [Test]
     [Skip("Regex extraction does not recognise '>' inside quoted attribute values")]
-    public async Task Extract_GreaterThanSignInEarlierAttributeValue_ReturnsLink()
+    public async Task ExtractAsync_GreaterThanSignInEarlierAttributeValue_ReturnsLink()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
         var html = """<a title="a>b" href="/a">A</a>""";
 
-        var links = ExtractAbsoluteUris(html, pageUrl);
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
 
         await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
     }
 
     [Test]
-    public async Task Extract_NullHtml_ThrowsArgumentNullException()
+    public async Task ExtractAsync_NullContent_ThrowsArgumentNullException()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");
 
-        await Assert.That(() => Extractor.Extract(null!, pageUrl)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(async () => { await Extractor.ExtractAsync(null!, pageUrl, CancellationToken.None); }).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
-    public async Task Extract_NullPageUrl_ThrowsArgumentNullException()
+    public async Task ExtractAsync_NullPageUrl_ThrowsArgumentNullException()
     {
-        var html = """<a href="/a">A</a>""";
+        using var content = CreateHtmlContent("""<a href="/a">A</a>""");
 
-        await Assert.That(() => Extractor.Extract(html, null!)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(async () => { await Extractor.ExtractAsync(content, null!, CancellationToken.None); }).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
-    public async Task Extract_RelativePageUrl_ThrowsArgumentException()
+    public async Task ExtractAsync_RelativePageUrl_ThrowsArgumentException()
     {
         var pageUrl = new Uri("/dir/page", UriKind.Relative);
-        var html = """<a href="/a">A</a>""";
+        using var content = CreateHtmlContent("""<a href="/a">A</a>""");
 
-        await Assert.That(() => Extractor.Extract(html, pageUrl)).ThrowsExactly<ArgumentException>();
+        await Assert.That(async () => { await Extractor.ExtractAsync(content, pageUrl, CancellationToken.None); }).ThrowsExactly<ArgumentException>();
     }
 
     /// <summary>
@@ -300,6 +301,13 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     /// <param name="html">The HTML to extract links from.</param>
     /// <param name="pageUrl">The URL of the page.</param>
     /// <returns>The absolute URIs of the extracted links.</returns>
-    private string[] ExtractAbsoluteUris(string html, Uri pageUrl) =>
-        [.. Extractor.Extract(html, pageUrl).Select(link => link.AbsoluteUri)];
+    private async Task<string[]> ExtractAbsoluteUrisAsync(string html, Uri pageUrl)
+    {
+        using var content = CreateHtmlContent(html);
+        var links = await Extractor.ExtractAsync(content, pageUrl, CancellationToken.None);
+
+        return [.. links.Select(link => link.AbsoluteUri)];
+    }
+
+    private static StringContent CreateHtmlContent(string html) => new StringContent(html, Encoding.UTF8, "text/html");
 }

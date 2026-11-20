@@ -10,8 +10,6 @@ public sealed class CachingUrlNormalizer : IUrlNormalizer
 {
     private Dictionary<string, string> NormalizedUrls { get; } = new(StringComparer.Ordinal);
 
-    private Dictionary<string, string> VisitedKeys { get; } = new(StringComparer.Ordinal);
-
     /// <inheritdoc/>
     public string Normalize(Uri url)
     {
@@ -26,27 +24,12 @@ public sealed class CachingUrlNormalizer : IUrlNormalizer
         return normalized;
     }
 
-    /// <inheritdoc/>
-    public string ToVisitedKey(Uri url)
-    {
-        ValidateUrl(url);
-
-        if (VisitedKeys.TryGetValue(url.OriginalString, out var visitedKey))
-            return visitedKey;
-
-        visitedKey = UppercasePercentEncodingHex(CreateVisitedKey(url));
-        VisitedKeys.Add(url.OriginalString, visitedKey);
-
-        return visitedKey;
-    }
-
     /// <summary>
     /// Removes all cached results.
     /// </summary>
     public void Clear()
     {
         NormalizedUrls.Clear();
-        VisitedKeys.Clear();
     }
 
     private static void ValidateUrl(Uri url)
@@ -59,11 +42,6 @@ public sealed class CachingUrlNormalizer : IUrlNormalizer
 
     private static string CreateNormalized(Uri url) =>
         IsAbsoluteUriNormalized(url) ? url.AbsoluteUri : url.GetComponents(UriComponents.HttpRequestUrl, UriFormat.UriEscaped);
-
-    private static string CreateVisitedKey(Uri url) =>
-        IsAbsoluteUriNormalized(url)
-            ? url.AbsoluteUri[(url.Scheme.Length + Uri.SchemeDelimiter.Length)..]
-            : url.GetComponents(UriComponents.Host | UriComponents.Port | UriComponents.PathAndQuery, UriFormat.UriEscaped);
 
     /// <summary>
     /// Checks whether <see cref="Uri.AbsoluteUri"/> already has the normalized form: an ASCII http(s) URL without user info (no <c>@</c>) and without a fragment (no <c>#</c>).
@@ -83,7 +61,7 @@ public sealed class CachingUrlNormalizer : IUrlNormalizer
     /// <summary>
     /// Uppercases the hex digits of percent-encodings (RFC 3986, section 6.2.2.1). Allocates only when a lowercase hex digit is found.
     /// </summary>
-    /// <param name="value">The URL or visited key.</param>
+    /// <param name="value">The URL.</param>
     /// <returns>The value with uppercase percent-encodings; the same instance when nothing changes.</returns>
     private static string UppercasePercentEncodingHex(string value)
     {

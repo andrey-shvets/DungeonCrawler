@@ -12,5 +12,5 @@ public interface IUrlFilter
     /// <returns><see langword="true"/> when the URL may be crawled.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="url"/> or <paramref name="context"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="url"/> is not absolute.</exception>
-    bool IsAllowed(Uri url, CrawlContext context);
+    bool IsAllowedToCrawl(Uri url, CrawlContext context);
 }

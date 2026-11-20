@@ -7,9 +7,6 @@ public sealed partial class UrlNormalizer : IUrlNormalizer
     /// <inheritdoc/>
     public string Normalize(Uri url) => GetComponents(url, UriComponents.HttpRequestUrl);
 
-    /// <inheritdoc/>
-    public string ToVisitedKey(Uri url) => GetComponents(url, UriComponents.Host | UriComponents.Port | UriComponents.PathAndQuery);
-
     /// <summary>
     /// Extracts the given components and uppercases the hex digits of percent-encodings (RFC 3986, section 6.2.2.1).
     /// </summary>

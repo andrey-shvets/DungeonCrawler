@@ -1,3 +1,3 @@
 ﻿namespace DungeonCrawler.Models;
 
-public sealed record CrawlResult(string Url, IReadOnlyList<string> Links);
+public sealed record CrawlResult(string Url, IReadOnlyCollection<string> Links);

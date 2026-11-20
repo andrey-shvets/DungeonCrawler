@@ -5,7 +5,7 @@ namespace DungeonCrawler.Filters;
 public sealed class ScopeFilter : IUrlFilter
 {
     /// <inheritdoc/>
-    public bool IsAllowed(Uri url, CrawlContext context)
+    public bool IsAllowedToCrawl(Uri url, CrawlContext context)
     {
         ArgumentNullException.ThrowIfNull(url);
         ArgumentNullException.ThrowIfNull(context);

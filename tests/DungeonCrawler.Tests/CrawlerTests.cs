@@ -7,8 +7,9 @@ using DungeonCrawler.PageParsers;
 using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.Utils;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
-using TUnit.Assertions.Enums;
 
 namespace DungeonCrawler.Tests;
 
@@ -27,6 +28,24 @@ public sealed class CrawlerTests
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
+    }
+
+    [Test]
+    public async Task CrawlAsync_AnyPage_SendsUserAgent()
+    {
+        string? userAgent = null;
+        await using var server = await TestWebServer.StartAsync(app => app.MapGet("/", (HttpContext context) =>
+        {
+            userAgent = context.Request.Headers.UserAgent;
+
+            return Results.Content("<p>No links</p>", "text/html");
+        }));
+        using var crawler = CreateCrawler();
+        var startUrl = server.Url("/");
+
+        await crawler.CrawlAsync(startUrl, CancellationToken.None);
+
+        await Assert.That(userAgent).IsEqualTo(Crawler.UserAgent);
     }
 
     [Test]
@@ -158,19 +177,6 @@ public sealed class CrawlerTests
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
         await Assert.That(crawledPages[0].Links).IsEquivalentTo([server.Url("/a").AbsoluteUri]);
-    }
-
-    [Test]
-    public async Task CrawlAsync_SeveralLinksOnPage_ListsLinksInFirstSeenOrder()
-    {
-        await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", """<a href="/c">C</a><a href="/a">A</a><a href="/b">B</a><a href="/a">A again</a>"""));
-        using var crawler = CreateCrawler();
-        var startUrl = server.Url("/");
-
-        var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
-
-        string[] expectedLinks = [server.Url("/c").AbsoluteUri, server.Url("/a").AbsoluteUri, server.Url("/b").AbsoluteUri];
-        await Assert.That(crawledPages[0].Links).IsEquivalentTo(expectedLinks, CollectionOrdering.Matching);
     }
 
     [Test]

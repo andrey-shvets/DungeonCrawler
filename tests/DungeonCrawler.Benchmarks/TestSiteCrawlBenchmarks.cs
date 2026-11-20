@@ -30,6 +30,7 @@ public class TestSiteCrawlBenchmarks
     private ScanningLinkExtractor ScanningLinkExtractor { get; } = new ScanningLinkExtractor();
 
     private Crawler ScanningLinkExtractorCrawler { get; set; } = null!;
+    private Crawler OptimizedCrawler { get; set; } = null!;
 
     [GlobalSetup]
     public async Task SetupAsync()
@@ -38,7 +39,7 @@ public class TestSiteCrawlBenchmarks
         Server = await TestWebServer.StartAsync(application => application.MapTestSite(() => Site));
         Site = TestSiteGenerator.Generate(Server.BaseUrl);
 
-        // The default components; errors (the site's broken links) are discarded instead of being written to the console.
+        // Errors are discarded, so that writing the site's broken links to the console does not affect the measurement.
         DefaultCrawler = CrawlerBuilder.Configure()
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new UrlNormalizer())
@@ -63,9 +64,18 @@ public class TestSiteCrawlBenchmarks
             .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
             .Build();
 
+        OptimizedCrawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(CachingUrlNormalizer)
+            .WithLinkExtractor(ScanningLinkExtractor)
+            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .Build();
+
         await EnsureCompleteCrawlAsync(DefaultCrawler);
         await EnsureCompleteCrawlAsync(CachingUrlNormalizerCrawler);
         await EnsureCompleteCrawlAsync(ScanningLinkExtractorCrawler);
+        await EnsureCompleteCrawlAsync(OptimizedCrawler);
     }
 
     [GlobalCleanup]
@@ -103,6 +113,19 @@ public class TestSiteCrawlBenchmarks
         ScanningLinkExtractor.Clear();
 
         return ScanningLinkExtractorCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Crawls with the optimized combination of components.
+    /// </summary>
+    /// <returns>The crawled pages.</returns>
+    [Benchmark]
+    public Task<List<CrawlResult>> CrawlWithOptimizedComponentsAsync()
+    {
+        CachingUrlNormalizer.Clear();
+        ScanningLinkExtractor.Clear();
+
+        return OptimizedCrawler.CrawlAsync(Server.BaseUrl, CancellationToken.None);
     }
 
     /// <summary>

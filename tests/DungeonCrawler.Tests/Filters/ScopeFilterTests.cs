@@ -8,121 +8,121 @@ public sealed class ScopeFilterTests
     private ScopeFilter Filter { get; } = new ScopeFilter();
 
     [Test]
-    public async Task IsAllowed_UrlWithSameSchemeAndHostAsStartUrl_ReturnsTrue()
+    public async Task IsAllowedToCrawl_UrlWithSameSchemeAndHostAsStartUrl_ReturnsTrue()
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://carlme.example.com/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsTrue();
     }
 
     [Test]
-    public async Task IsAllowed_HttpUrlWithHttpsStartUrlOnDefaultPorts_ReturnsTrue()
+    public async Task IsAllowedToCrawl_HttpUrlWithHttpsStartUrlOnDefaultPorts_ReturnsTrue()
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("http://carlme.example.com/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsTrue();
     }
 
     [Test]
-    public async Task IsAllowed_HttpsUrlWithHttpStartUrlOnDefaultPorts_ReturnsTrue()
+    public async Task IsAllowedToCrawl_HttpsUrlWithHttpStartUrlOnDefaultPorts_ReturnsTrue()
     {
         var startUrl = new Uri("http://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://carlme.example.com/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsTrue();
     }
 
     [Test]
-    public async Task IsAllowed_UrlWithSameNonDefaultPortAsStartUrl_ReturnsTrue()
+    public async Task IsAllowedToCrawl_UrlWithSameNonDefaultPortAsStartUrl_ReturnsTrue()
     {
         var startUrl = new Uri("https://carlme.example.com:8080/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://carlme.example.com:8080/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsTrue();
     }
 
     [Test]
-    public async Task IsAllowed_UrlWithDifferentHost_ReturnsFalse()
+    public async Task IsAllowedToCrawl_UrlWithDifferentHost_ReturnsFalse()
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://example.org/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
 
     [Test]
-    public async Task IsAllowed_UrlOnSubdomainOfStartHost_ReturnsFalse()
+    public async Task IsAllowedToCrawl_UrlOnSubdomainOfStartHost_ReturnsFalse()
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://www.carlme.example.com/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
 
     [Test]
-    public async Task IsAllowed_UrlOnParentDomainOfStartHost_ReturnsFalse()
+    public async Task IsAllowedToCrawl_UrlOnParentDomainOfStartHost_ReturnsFalse()
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://example.com/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
 
     [Test]
-    public async Task IsAllowed_UrlWithNonDefaultPortAndStartUrlWithDefaultPort_ReturnsFalse()
+    public async Task IsAllowedToCrawl_UrlWithNonDefaultPortAndStartUrlWithDefaultPort_ReturnsFalse()
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://carlme.example.com:8080/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
 
     [Test]
-    public async Task IsAllowed_UrlWithDefaultPortAndStartUrlWithNonDefaultPort_ReturnsFalse()
+    public async Task IsAllowedToCrawl_UrlWithDefaultPortAndStartUrlWithNonDefaultPort_ReturnsFalse()
     {
         var startUrl = new Uri("https://carlme.example.com:8080/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://carlme.example.com/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
 
     [Test]
-    public async Task IsAllowed_UrlWithDifferentNonDefaultPortThanStartUrl_ReturnsFalse()
+    public async Task IsAllowedToCrawl_UrlWithDifferentNonDefaultPortThanStartUrl_ReturnsFalse()
     {
         var startUrl = new Uri("https://carlme.example.com:8080/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri("https://carlme.example.com:8081/a");
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
@@ -131,13 +131,13 @@ public sealed class ScopeFilterTests
     [Arguments("ftp://carlme.example.com/a")]
     [Arguments("ws://carlme.example.com/a")]
     [Arguments("mailto:a@carlme.example.com")]
-    public async Task IsAllowed_UrlWithNonHttpScheme_ReturnsFalse(string urlString)
+    public async Task IsAllowedToCrawl_UrlWithNonHttpScheme_ReturnsFalse(string urlString)
     {
         var startUrl = new Uri("https://carlme.example.com/");
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri(urlString);
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
@@ -145,39 +145,39 @@ public sealed class ScopeFilterTests
     [Test]
     [Arguments("http://carlme.example.com:443/a", "https://carlme.example.com/")]
     [Arguments("https://carlme.example.com:80/a", "http://carlme.example.com/")]
-    public async Task IsAllowed_UrlOnOtherSchemesDefaultPort_ReturnsFalse(string urlString, string startUrlString)
+    public async Task IsAllowedToCrawl_UrlOnOtherSchemesDefaultPort_ReturnsFalse(string urlString, string startUrlString)
     {
         var startUrl = new Uri(startUrlString);
         var context = CrawlContextBuilder.Configure().WithStartUrl(startUrl).Build();
         var url = new Uri(urlString);
 
-        var isAllowed = Filter.IsAllowed(url, context);
+        var isAllowed = Filter.IsAllowedToCrawl(url, context);
 
         await Assert.That(isAllowed).IsFalse();
     }
 
     [Test]
-    public async Task IsAllowed_NullUrl_ThrowsArgumentNullException()
+    public async Task IsAllowedToCrawl_NullUrl_ThrowsArgumentNullException()
     {
         var context = CrawlContextBuilder.BuildDefault();
 
-        await Assert.That(() => Filter.IsAllowed(null!, context)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(() => Filter.IsAllowedToCrawl(null!, context)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
-    public async Task IsAllowed_NullContext_ThrowsArgumentNullException()
+    public async Task IsAllowedToCrawl_NullContext_ThrowsArgumentNullException()
     {
         var url = new Uri("https://carlme.example.com/a");
 
-        await Assert.That(() => Filter.IsAllowed(url, null!)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(() => Filter.IsAllowedToCrawl(url, null!)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
-    public async Task IsAllowed_RelativeUrl_ThrowsArgumentException()
+    public async Task IsAllowedToCrawl_RelativeUrl_ThrowsArgumentException()
     {
         var context = CrawlContextBuilder.BuildDefault();
         var url = new Uri("/a", UriKind.Relative);
 
-        await Assert.That(() => Filter.IsAllowed(url, context)).ThrowsExactly<ArgumentException>();
+        await Assert.That(() => Filter.IsAllowedToCrawl(url, context)).ThrowsExactly<ArgumentException>();
     }
 }

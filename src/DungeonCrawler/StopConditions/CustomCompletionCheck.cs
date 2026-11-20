@@ -23,9 +23,6 @@ public sealed class CustomCompletionCheck : ICompletionCheck
         Predicate = predicate;
     }
 
-    /// <summary>
-    /// Gets the description of the condition.
-    /// </summary>
     public string Description { get; }
 
     private Func<CrawlContext, bool> Predicate { get; }

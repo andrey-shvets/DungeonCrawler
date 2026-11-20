@@ -36,11 +36,9 @@ public class TestSiteCrawlBenchmarks
     [GlobalSetup]
     public async Task SetupAsync()
     {
-        // The site is read on each request, so it can be generated once the server's base URL is known.
         Server = await TestWebServer.StartAsync(application => application.MapTestSite(() => Site));
         Site = TestSiteGenerator.Generate(Server.BaseUrl);
 
-        // Progress lines are discarded, so that writing to the console does not affect the measurement.
         DefaultCrawler = CrawlerBuilder.Configure()
             .WithUrlFilter(CreateUrlFilter(DefaultUrlNormalizer))
             .WithUrlNormalizer(DefaultUrlNormalizer)

@@ -169,7 +169,6 @@ public sealed class ScanningLinkExtractor : ILinkExtractor
         var attributesStart = anchorStart + 3;
         valueStart = valueLength = end = 0;
 
-        // An attribute name and the start of its value always come before the tag's '>', so with the '>' in the text only a quoted value can need more.
         if (!isComplete && text[attributesStart..].IndexOf('>') < 0)
             return ScanResult.NeedsMoreText;
 

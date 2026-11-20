@@ -436,7 +436,7 @@ Found in the session start check; not yet discussed:
 
 ## Phase 6 — Cleanup
 
-**Status: in progress.**
+**Status: complete.**
 
 ### Scope (stated by the user)
 
@@ -460,7 +460,7 @@ Implemented one step at a time; after each step the user gives feedback and appr
 - [x] 8. Bloom filter: tried and removed (user decision)
 - [x] 9. Console host: start host whitelisted, 5-minute limit, start-of-crawl summary, `--allow` / `--block`; `README.md` filtering trade-off
 - [x] 10. Async filter interface, robots.txt placeholder filter; `README.md` robots.txt trade-off
-- [ ] 11. Comment cleanup
+- [x] 11. Comment cleanup
 
 ### Progress
 
@@ -478,6 +478,8 @@ Implemented one step at a time; after each step the user gives feedback and appr
   - [x] Bloom filter removed by the user after the benchmark: `BloomFilter`, `BloomVisitedUrlFilter`, `WithBloomVisitedUrlFilter` and `VisitedUrlFilterBenchmarks` deleted; `VisitedUrlFilterTests` back to `VisitedUrlFilter` only (the 2 new tests kept). Build clean (0 warnings); 3 runs: 402 tests: 398 passed, 4 skipped, 0 failed
 - [x] Step 9: `CrawlerBuilder.DefaultTimeLimit` (5 minutes, static extension property); `BuildDefault()` completes after it, no page limit. Console host: `CommandLineOptions` (`<start-url> [--allow <host[:port]>]... [--block <host[:port]>]...`; the start URL's authority is always whitelisted); invalid arguments or host entries print the message and the usage and exit with 1; the summary (start URL, allowed hosts, blocked hosts, time limit) goes to stderr before the crawl. `README.md`: Scope rewritten for the whitelist and blacklist, new trade-offs "Host filtering only" and "Time limit", Errors and Output updated for the progress log. Checked by running the console host: argument errors (no arguments, unknown option, invalid host, missing value: usage, exit 1) and a crawl of a 3-page local site with `--block example.org` (summary, progress lines, 404 reported, finish line, results). No automated tests for the console host (no test project for it). Build clean (0 warnings); 3 runs: 402 tests: 398 passed, 4 skipped, 0 failed
 - [x] Step 10: `IUrlFilter.IsAllowedToCrawlAsync(Uri, CrawlContext, CancellationToken)` returns `ValueTask<bool>`; the synchronous filters return `ValueTask.FromResult`, `CompositeUrlFilter` awaits each filter, `Crawler` passes the worker token (the caller's token for the start URL). `RobotsTxtFilter` (placeholder): per crawl via `GetOrAddState<T>`, a `ConcurrentDictionary` of `Lazy<Task<RobotsTxtRules>>` per origin (scheme, host, port; `ExecutionAndPublication`), awaited with `WaitAsync(cancellationToken)` because the load is shared; `LoadRulesAsync` returns `RobotsTxtRules.AllowAll` without a request. VSTHRD011 (use `AsyncLazy<T>`) suppressed on the method with a justification: no synchronization context, and `AsyncLazy<T>` needs the Microsoft.VisualStudio.Threading package. `UrlFilterBuilder.WithRobotsTxtFilter()`; `BuildDefault()` adds it before the visited filter. `README.md` Politeness trade-off updated. Tests: filter tests use the async method; `RobotsTxtFilterTests` (5 tests, 7 cases). Build: 2 warnings, IDE0060 on the unused parameters of the placeholder methods (`LoadRulesAsync(origin)`, `RobotsTxtRules.IsAllowed(url)`), left because the code is a stub; 3 runs: 409 tests: 405 passed, 4 skipped, 0 failed. `TestSiteCrawlBenchmarks` dry run: setup check passes for all four setups
+- [x] Step 11: comments reviewed in `src` and `tests` (12 inline comments, all XML doc comments; none narrates history). Removed: the result-count comment in `TestSiteCrawlTests` (repeats the class summary), the "decremented in finally" sentence of the pending-counter comment in `Crawler` (restates the code), and the doc comments of `CustomCompletionCheck.Description`, `RobotsTxtRules.AllowAll` / `IsAllowed`, `UrlFilterArguments.Validate` and `RobotsTxtFilter.LoadRulesAsync` (restate the member). Kept: the inline comments that give a reason (request timeout per request, unbounded channel, pending counter, shared robots.txt load, scanner `>` case, test-site generation order, discarded progress lines, catch-all route pattern, string instances in the cache tests). Nothing moved to `CLAUDE.md` or `README.md`. Build: the 2 IDE0060 warnings of step 10; 3 runs: 409 tests: 405 passed, 4 skipped, 0 failed
+  - [x] User feedback: comments that describe implementation details are not useful. Removed (user decision): in `Crawler` the request-timeout, unbounded-channel and pending-counter comments; in `RobotsTxtFilter` the shared-load comment; in `ScanningLinkExtractor` the `>` comment; in `TestSiteCrawlBenchmarks` the site-generation and discarded-progress comments. Kept: the catch-all route comment in `EndpointRouteBuilderExtensions` and the string-instance comment in `CachingUrlNormalizerTests`. The review of the XML doc comments was stopped by the user; the step is done
 
 ### Decisions
 
@@ -495,3 +497,21 @@ Implemented one step at a time; after each step the user gives feedback and appr
 | Each URL passes through the filter once: the start URL before it is queued (a rejected start URL is not crawled), each extracted link, and the final URL only when it differs from the requested URL | User decision |
 | The filter interface becomes async (`ValueTask<bool>`) for a robots.txt filter. The robots.txt filter is a placeholder: per-host cache of `Lazy<Task<Rules>>`, no fetch, every URL allowed | User decision |
 | Default crawler (`BuildDefault(allowedHosts, blockedHosts)`) and console host (`<start-url> [--allow <host[:port]>]... [--block <host[:port]>]...`): the start host is whitelisted, the only completion check is a 5-minute limit (no page limit); the console writes the start URL, whitelist, blacklist and time limit when the crawl starts | User decision |
+
+## Phase 7 — Minor Fixes
+
+**Status: in progress.**
+
+### Scope (stated by the user)
+
+1. A host entry given as a URL (`--allow http://books.toscrape.com`) is rejected with a confusing message. Strip the scheme in the code.
+2. The progress lines show elapsed time, the number of pages crawled so far and similar figures, without bloating the output.
+3. The console host saves the final result to a file; the last message only says to check the file.
+
+### Progress
+
+- [x] Host entries accept a scheme and a trailing `/` (`http://books.toscrape.com`, `https://books.toscrape.com:8443/`); the scheme is stripped, so the entry matches as `host` or `host:port`. An invalid entry gives "'<entry>' is not a valid host. Expected a host with an optional port, for example books.toscrape.com, books.toscrape.com:8080 or https://books.toscrape.com." without the "(Parameter 'entry')" suffix. Tests: 5 new valid cases (scheme, trailing slash, scheme with port), 2 new invalid cases (`https://`, URL with a path). Build: the 2 IDE0060 warnings of the robots.txt placeholder; 2 runs: 415 tests: 411 passed, 4 skipped, 0 failed. Checked in the console host with an `--allow` URL that has a path (message and usage, exit 1)
+### Decisions
+
+| Decision | Rationale |
+|---|---|

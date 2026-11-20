@@ -8,19 +8,22 @@
 internal sealed record HostEntry(string Host, int? Port)
 {
     /// <summary>
-    /// Parses a <c>host</c> or <c>host:port</c> entry.
+    /// Parses a <c>host</c> or <c>host:port</c> entry. A scheme (<c>https://</c>) and a trailing <c>/</c> are ignored.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <returns>The parsed entry.</returns>
-    /// <exception cref="ArgumentException"><paramref name="entry"/> is empty or is not a host with an optional port.</exception>
+    /// <exception cref="ArgumentException"><paramref name="entry"/> is empty or is not a host with an optional port and an optional scheme.</exception>
     public static HostEntry Parse(string entry)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entry);
 
-        if (entry.IndexOfAny(['/', '?', '#', '@']) >= 0 || !Uri.TryCreate($"http://{entry}", UriKind.Absolute, out var uri))
-            throw new ArgumentException($"'{entry}' is not a host with an optional port.", nameof(entry));
+        var schemeEnd = entry.IndexOf("://", StringComparison.Ordinal);
+        var hostAndPort = (schemeEnd < 0 ? entry : entry[(schemeEnd + 3)..]).TrimEnd('/');
 
-        var hasPort = entry.EndsWith($":{uri.Port}", StringComparison.Ordinal);
+        if (hostAndPort.Length == 0 || hostAndPort.IndexOfAny(['/', '?', '#', '@']) >= 0 || !Uri.TryCreate($"http://{hostAndPort}", UriKind.Absolute, out var uri))
+            throw new ArgumentException($"'{entry}' is not a valid host. Expected a host with an optional port, for example example.com, example.com:8080 or https://example.com.");
+
+        var hasPort = hostAndPort.EndsWith($":{uri.Port}", StringComparison.Ordinal);
 
         return new HostEntry(uri.Host, hasPort ? uri.Port : null);
     }

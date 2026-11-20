@@ -9,6 +9,7 @@ public sealed class BlockedHostsFilterTests
     [Arguments("community.example.com", "https://community.example.com/a")]
     [Arguments("community.example.com", "http://COMMUNITY.example.com/a")]
     [Arguments("community.example.com:8080", "https://community.example.com:8080/a")]
+    [Arguments("https://community.example.com", "https://community.example.com/a")]
     public async Task IsAllowedToCrawl_UrlOnBlacklistedHostAndPort_ReturnsFalse(string entry, string urlString)
     {
         var filter = new BlockedHostsFilter([entry]);
@@ -44,7 +45,7 @@ public sealed class BlockedHostsFilterTests
 
     [Test]
     [Arguments("")]
-    [Arguments("https://community.example.com")]
+    [Arguments("https://community.example.com/a")]
     [Arguments("community.example.com/a")]
     public async Task Constructor_InvalidEntry_ThrowsArgumentException(string entry)
     {

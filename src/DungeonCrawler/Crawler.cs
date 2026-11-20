@@ -23,7 +23,6 @@ public sealed class Crawler : IDisposable
         CompletionCheck = completionCheck;
         ProgressHandler = progressHandler;
 
-        // The request timeout is applied per request, so that it also covers reading the response body.
         HttpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
     }
@@ -80,11 +79,8 @@ public sealed class Crawler : IDisposable
             return [];
         }
 
-        // Unbounded, because every worker also writes: with a full bounded channel all workers could wait on a write and none would read.
         var channel = Channel.CreateUnbounded<Uri>();
 
-        // Counts URLs until their page is fully processed, not only while they wait in the channel: an empty channel does not
-        // end the crawl while a page in progress can still add links. Decremented in finally, so an exception cannot leave it above zero.
         var pendingUrls = 1;
         string? completionReason = null;
         channel.Writer.TryWrite(startUrl);

@@ -20,7 +20,6 @@ public sealed class RobotsTxtFilter : IUrlFilter
         var origin = url.GetLeftPart(UriPartial.Authority);
         var rules = rulesByOrigin.GetOrAdd(origin, static origin => new Lazy<Task<RobotsTxtRules>>(() => LoadRulesAsync(origin), LazyThreadSafetyMode.ExecutionAndPublication));
 
-        // The load is shared by every check of the origin, so it is not cancelled with one caller's token; only this caller stops waiting.
         var loadedRules = await rules.Value.WaitAsync(cancellationToken);
 
         return loadedRules.IsAllowed(url);

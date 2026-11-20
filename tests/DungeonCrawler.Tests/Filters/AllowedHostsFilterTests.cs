@@ -15,6 +15,10 @@ public sealed class AllowedHostsFilterTests
     [Arguments("carlme.example.com:443", "https://carlme.example.com/a")]
     [Arguments("127.0.0.1:5000", "http://127.0.0.1:5000/a")]
     [Arguments("[::1]:5000", "http://[::1]:5000/a")]
+    [Arguments("https://carlme.example.com", "https://carlme.example.com/a")]
+    [Arguments("http://carlme.example.com", "https://carlme.example.com/a")]
+    [Arguments("https://carlme.example.com/", "https://carlme.example.com/a")]
+    [Arguments("http://carlme.example.com:8080", "http://carlme.example.com:8080/a")]
     public async Task IsAllowedToCrawl_UrlOnWhitelistedHostAndPort_ReturnsTrue(string entry, string urlString)
     {
         var filter = new AllowedHostsFilter([entry]);
@@ -67,7 +71,8 @@ public sealed class AllowedHostsFilterTests
     [Test]
     [Arguments("")]
     [Arguments(" ")]
-    [Arguments("https://carlme.example.com")]
+    [Arguments("https://")]
+    [Arguments("https://carlme.example.com/a")]
     [Arguments("carlme.example.com/a")]
     [Arguments("user@carlme.example.com")]
     [Arguments("carlme.example.com:port")]

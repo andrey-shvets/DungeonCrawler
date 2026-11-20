@@ -43,6 +43,12 @@ public sealed class UrlFilterBuilder
     public UrlFilterBuilder BlockHosts(params IEnumerable<string> hosts) => Add(new BlockedHostsFilter(hosts));
 
     /// <summary>
+    /// Adds a filter that allows a URL when the robots.txt of its origin allows it. The filter is a placeholder that allows every URL.
+    /// </summary>
+    /// <returns>This builder.</returns>
+    public UrlFilterBuilder WithRobotsTxtFilter() => Add(new RobotsTxtFilter());
+
+    /// <summary>
     /// Adds a filter that rejects URLs already queued or fetched in the crawl and records the others. It runs after every other filter,
     /// wherever it is added, so that a URL another filter rejects is not recorded. A later call replaces the normalizer.
     /// </summary>

@@ -13,7 +13,7 @@ public sealed class VisitedUrlFilterTests
     {
         var context = CrawlContextBuilder.BuildDefault();
 
-        var isAllowed = Filter.IsAllowedToCrawl(new Uri("https://CARLME.example.com/a#top"), context);
+        var isAllowed = await Filter.IsAllowedToCrawlAsync(new Uri("https://CARLME.example.com/a#top"), context, CancellationToken.None);
 
         await Assert.That(isAllowed).IsTrue();
         await Assert.That(context.VisitedUrls.Keys).IsEquivalentTo(["https://carlme.example.com/a"]);
@@ -24,9 +24,9 @@ public sealed class VisitedUrlFilterTests
     {
         var context = CrawlContextBuilder.BuildDefault();
         var url = new Uri("https://carlme.example.com/a");
-        Filter.IsAllowedToCrawl(url, context);
+        await Filter.IsAllowedToCrawlAsync(url, context, CancellationToken.None);
 
-        var isAllowed = Filter.IsAllowedToCrawl(url, context);
+        var isAllowed = await Filter.IsAllowedToCrawlAsync(url, context, CancellationToken.None);
 
         await Assert.That(isAllowed).IsFalse();
     }
@@ -38,9 +38,9 @@ public sealed class VisitedUrlFilterTests
     public async Task IsAllowedToCrawl_OtherFormOfVisitedUrl_ReturnsFalse(string otherForm)
     {
         var context = CrawlContextBuilder.BuildDefault();
-        Filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), context);
+        await Filter.IsAllowedToCrawlAsync(new Uri("https://carlme.example.com/a"), context, CancellationToken.None);
 
-        var isAllowed = Filter.IsAllowedToCrawl(new Uri(otherForm), context);
+        var isAllowed = await Filter.IsAllowedToCrawlAsync(new Uri(otherForm), context, CancellationToken.None);
 
         await Assert.That(isAllowed).IsFalse();
     }
@@ -49,9 +49,9 @@ public sealed class VisitedUrlFilterTests
     public async Task IsAllowedToCrawl_SameUrlInAnotherCrawl_ReturnsTrue()
     {
         var url = new Uri("https://carlme.example.com/a");
-        Filter.IsAllowedToCrawl(url, CrawlContextBuilder.BuildDefault());
+        await Filter.IsAllowedToCrawlAsync(url, CrawlContextBuilder.BuildDefault(), CancellationToken.None);
 
-        var isAllowed = Filter.IsAllowedToCrawl(url, CrawlContextBuilder.BuildDefault());
+        var isAllowed = await Filter.IsAllowedToCrawlAsync(url, CrawlContextBuilder.BuildDefault(), CancellationToken.None);
 
         await Assert.That(isAllowed).IsTrue();
     }
@@ -62,7 +62,7 @@ public sealed class VisitedUrlFilterTests
         var context = CrawlContextBuilder.BuildDefault();
         var url = new Uri("https://carlme.example.com/a");
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => Task.Run(() => Filter.IsAllowedToCrawl(url, context))));
+        var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => Task.Run(async () => await Filter.IsAllowedToCrawlAsync(url, context, CancellationToken.None))));
 
         await Assert.That(results.Count(isAllowed => isAllowed)).IsEqualTo(1);
     }
@@ -79,8 +79,14 @@ public sealed class VisitedUrlFilterTests
         var context = CrawlContextBuilder.BuildDefault();
         var urls = Enumerable.Range(0, 5000).Select(number => new Uri($"https://carlme.example.com/page/{number}")).ToList();
 
-        var firstResults = urls.Select(url => Filter.IsAllowedToCrawl(url, context)).ToList();
-        var secondResults = urls.Select(url => Filter.IsAllowedToCrawl(url, context)).ToList();
+        var firstResults = new List<bool>();
+        var secondResults = new List<bool>();
+
+        foreach (var url in urls)
+            firstResults.Add(await Filter.IsAllowedToCrawlAsync(url, context, CancellationToken.None));
+
+        foreach (var url in urls)
+            secondResults.Add(await Filter.IsAllowedToCrawlAsync(url, context, CancellationToken.None));
 
         await Assert.That(firstResults).All(isAllowed => isAllowed);
         await Assert.That(secondResults).All(isAllowed => !isAllowed);
@@ -92,7 +98,20 @@ public sealed class VisitedUrlFilterTests
         var context = CrawlContextBuilder.BuildDefault();
         var urls = Enumerable.Range(0, 1000).Select(number => new Uri($"https://carlme.example.com/page/{number}")).ToList();
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => urls.Count(url => Filter.IsAllowedToCrawl(url, context)))));
+        async Task<int> CountAllowedAsync()
+        {
+            var count = 0;
+
+            foreach (var url in urls)
+            {
+                if (await Filter.IsAllowedToCrawlAsync(url, context, CancellationToken.None))
+                    count++;
+            }
+
+            return count;
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(CountAllowedAsync)));
 
         await Assert.That(results.Sum()).IsEqualTo(urls.Count);
     }
@@ -100,18 +119,18 @@ public sealed class VisitedUrlFilterTests
     [Test]
     public async Task IsAllowedToCrawl_NullUrl_ThrowsArgumentNullException()
     {
-        await Assert.That(() => Filter.IsAllowedToCrawl(null!, CrawlContextBuilder.BuildDefault())).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(async () => await Filter.IsAllowedToCrawlAsync(null!, CrawlContextBuilder.BuildDefault(), CancellationToken.None)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
     public async Task IsAllowedToCrawl_NullContext_ThrowsArgumentNullException()
     {
-        await Assert.That(() => Filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), null!)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(async () => await Filter.IsAllowedToCrawlAsync(new Uri("https://carlme.example.com/a"), null!, CancellationToken.None)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
     public async Task IsAllowedToCrawl_RelativeUrl_ThrowsArgumentException()
     {
-        await Assert.That(() => Filter.IsAllowedToCrawl(new Uri("/a", UriKind.Relative), CrawlContextBuilder.BuildDefault())).ThrowsExactly<ArgumentException>();
+        await Assert.That(async () => await Filter.IsAllowedToCrawlAsync(new Uri("/a", UriKind.Relative), CrawlContextBuilder.BuildDefault(), CancellationToken.None)).ThrowsExactly<ArgumentException>();
     }
 }

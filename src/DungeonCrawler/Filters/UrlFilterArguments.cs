@@ -5,7 +5,7 @@ namespace DungeonCrawler.Filters;
 internal static class UrlFilterArguments
 {
     /// <summary>
-    /// Checks the arguments of <see cref="IUrlFilter.IsAllowedToCrawl"/>.
+    /// Checks the arguments of <see cref="IUrlFilter.IsAllowedToCrawlAsync"/>.
     /// </summary>
     /// <param name="url">The URL to check.</param>
     /// <param name="context">The crawl context.</param>

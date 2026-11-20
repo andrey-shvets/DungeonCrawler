@@ -73,7 +73,7 @@ public sealed class Crawler : IDisposable
 
         ProgressHandler.OnCrawlStarted(context);
 
-        if (!UrlFilter.IsAllowedToCrawl(startUrl, context))
+        if (!await UrlFilter.IsAllowedToCrawlAsync(startUrl, context, cancellationToken))
         {
             ProgressHandler.OnCrawlFinished(context, StartUrlNotAllowedReason);
 
@@ -112,7 +112,7 @@ public sealed class Crawler : IDisposable
                     if (!links.Add(normalizedLink))
                         continue;
 
-                    if (!UrlFilter.IsAllowedToCrawl(link, context))
+                    if (!await UrlFilter.IsAllowedToCrawlAsync(link, context, token))
                         continue;
 
                     Interlocked.Increment(ref pendingUrls);
@@ -181,7 +181,7 @@ public sealed class Crawler : IDisposable
         {
             var finalUrl = response.RequestMessage?.RequestUri ?? url;
 
-            if (UrlNormalizer.Normalize(finalUrl) != UrlNormalizer.Normalize(url) && !UrlFilter.IsAllowedToCrawl(finalUrl, context))
+            if (UrlNormalizer.Normalize(finalUrl) != UrlNormalizer.Normalize(url) && !await UrlFilter.IsAllowedToCrawlAsync(finalUrl, context, cancellationToken))
                 return null;
 
             if (!response.IsSuccessStatusCode)

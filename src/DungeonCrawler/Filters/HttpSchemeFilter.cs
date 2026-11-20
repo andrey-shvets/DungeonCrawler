@@ -8,10 +8,10 @@ namespace DungeonCrawler.Filters;
 public sealed class HttpSchemeFilter : IUrlFilter
 {
     /// <inheritdoc/>
-    public bool IsAllowedToCrawl(Uri url, CrawlContext context)
+    public ValueTask<bool> IsAllowedToCrawlAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         UrlFilterArguments.Validate(url, context);
 
-        return url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps;
+        return ValueTask.FromResult(url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps);
     }
 }

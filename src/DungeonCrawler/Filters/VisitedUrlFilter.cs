@@ -23,10 +23,10 @@ public sealed class VisitedUrlFilter : IUrlFilter
     private IUrlNormalizer UrlNormalizer { get; }
 
     /// <inheritdoc/>
-    public bool IsAllowedToCrawl(Uri url, CrawlContext context)
+    public ValueTask<bool> IsAllowedToCrawlAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         UrlFilterArguments.Validate(url, context);
 
-        return context.VisitedUrls.TryAdd(UrlNormalizer.Normalize(url), 0);
+        return ValueTask.FromResult(context.VisitedUrls.TryAdd(UrlNormalizer.Normalize(url), 0));
     }
 }

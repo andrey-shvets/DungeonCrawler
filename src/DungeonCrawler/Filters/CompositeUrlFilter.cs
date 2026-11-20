@@ -21,13 +21,13 @@ public sealed class CompositeUrlFilter : IUrlFilter
         Filters.Any(filter => filter is T || filter is CompositeUrlFilter compositeUrlFilter && compositeUrlFilter.Includes<T>());
 
     /// <inheritdoc/>
-    public bool IsAllowedToCrawl(Uri url, CrawlContext context)
+    public async ValueTask<bool> IsAllowedToCrawlAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         UrlFilterArguments.Validate(url, context);
 
         foreach (var filter in Filters)
         {
-            if (!filter.IsAllowedToCrawl(url, context))
+            if (!await filter.IsAllowedToCrawlAsync(url, context, cancellationToken))
                 return false;
         }
 

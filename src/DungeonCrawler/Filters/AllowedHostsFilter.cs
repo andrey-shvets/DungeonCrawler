@@ -22,10 +22,10 @@ public sealed class AllowedHostsFilter : IUrlFilter
     private IReadOnlyList<HostEntry> Entries { get; }
 
     /// <inheritdoc/>
-    public bool IsAllowedToCrawl(Uri url, CrawlContext context)
+    public ValueTask<bool> IsAllowedToCrawlAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         UrlFilterArguments.Validate(url, context);
 
-        return Entries.Count == 0 || Entries.Any(entry => entry.Matches(url));
+        return ValueTask.FromResult(Entries.Count == 0 || Entries.Any(entry => entry.Matches(url)));
     }
 }

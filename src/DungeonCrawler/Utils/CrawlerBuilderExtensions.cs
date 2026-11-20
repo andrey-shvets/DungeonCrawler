@@ -29,6 +29,7 @@ public static class CrawlerBuilderExtensions
                 .AllowHttpOnly()
                 .AllowHosts(allowedHosts ?? [])
                 .BlockHosts(blockedHosts ?? [])
+                .WithRobotsTxtFilter()
                 .WithVisitedUrlFilter(urlNormalizer)
                 .Build();
 

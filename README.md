@@ -28,5 +28,5 @@ Behaviour chosen deliberately, with its cost:
 - **Timeout and retries.** 10 s per request, including reading the body; no retries.
 - **Time limit.** The console crawl completes after 5 minutes; there is no page limit. The limit is checked after each page, and URLs already queued when it is reached are still crawled.
 - **Output.** Results are kept in memory and printed to stdout when the crawl ends. While crawling, a progress log goes to stderr: the start URL, the whitelist, the blacklist and the time limit, one line per fetched page, and a final line with the reason the crawl finished.
-- **Politeness.** No `robots.txt` handling, no request delay, no depth limit.
+- **Politeness.** The `robots.txt` filter is a placeholder: it does not fetch `robots.txt` and allows every URL. No request delay, no depth limit.
 

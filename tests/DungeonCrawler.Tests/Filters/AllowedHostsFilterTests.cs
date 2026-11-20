@@ -19,7 +19,7 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter([entry]);
 
-        var isAllowed = filter.IsAllowedToCrawl(new Uri(urlString), CrawlContextBuilder.BuildDefault());
+        var isAllowed = await filter.IsAllowedToCrawlAsync(new Uri(urlString), CrawlContextBuilder.BuildDefault(), CancellationToken.None);
 
         await Assert.That(isAllowed).IsTrue();
     }
@@ -37,7 +37,7 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter([entry]);
 
-        var isAllowed = filter.IsAllowedToCrawl(new Uri(urlString), CrawlContextBuilder.BuildDefault());
+        var isAllowed = await filter.IsAllowedToCrawlAsync(new Uri(urlString), CrawlContextBuilder.BuildDefault(), CancellationToken.None);
 
         await Assert.That(isAllowed).IsFalse();
     }
@@ -49,7 +49,7 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter(["carlme.example.com", "example.org"]);
 
-        var isAllowed = filter.IsAllowedToCrawl(new Uri(urlString), CrawlContextBuilder.BuildDefault());
+        var isAllowed = await filter.IsAllowedToCrawlAsync(new Uri(urlString), CrawlContextBuilder.BuildDefault(), CancellationToken.None);
 
         await Assert.That(isAllowed).IsTrue();
     }
@@ -59,7 +59,7 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter([]);
 
-        var isAllowed = filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), CrawlContextBuilder.BuildDefault());
+        var isAllowed = await filter.IsAllowedToCrawlAsync(new Uri("https://carlme.example.com/a"), CrawlContextBuilder.BuildDefault(), CancellationToken.None);
 
         await Assert.That(isAllowed).IsTrue();
     }
@@ -87,7 +87,7 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter(["carlme.example.com"]);
 
-        await Assert.That(() => filter.IsAllowedToCrawl(null!, CrawlContextBuilder.BuildDefault())).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(async () => await filter.IsAllowedToCrawlAsync(null!, CrawlContextBuilder.BuildDefault(), CancellationToken.None)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
@@ -95,7 +95,7 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter(["carlme.example.com"]);
 
-        await Assert.That(() => filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), null!)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(async () => await filter.IsAllowedToCrawlAsync(new Uri("https://carlme.example.com/a"), null!, CancellationToken.None)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
@@ -103,6 +103,6 @@ public sealed class AllowedHostsFilterTests
     {
         var filter = new AllowedHostsFilter(["carlme.example.com"]);
 
-        await Assert.That(() => filter.IsAllowedToCrawl(new Uri("/a", UriKind.Relative), CrawlContextBuilder.BuildDefault())).ThrowsExactly<ArgumentException>();
+        await Assert.That(async () => await filter.IsAllowedToCrawlAsync(new Uri("/a", UriKind.Relative), CrawlContextBuilder.BuildDefault(), CancellationToken.None)).ThrowsExactly<ArgumentException>();
     }
 }

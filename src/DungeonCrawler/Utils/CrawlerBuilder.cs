@@ -1,7 +1,7 @@
-﻿using DungeonCrawler.ErrorHandlers;
-using DungeonCrawler.Filters;
+﻿using DungeonCrawler.Filters;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
+using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 
 namespace DungeonCrawler.Utils;
@@ -15,7 +15,7 @@ public sealed class CrawlerBuilder
     private IUrlNormalizer? UrlNormalizer { get; set; }
     private ILinkExtractor? LinkExtractor { get; set; }
     private ICompletionCheck? CompletionCheck { get; set; }
-    private IErrorHandler? ErrorHandler { get; set; }
+    private IProgressHandler? ProgressHandler { get; set; }
 
     public static CrawlerBuilder Configure() => new CrawlerBuilder();
 
@@ -55,10 +55,10 @@ public sealed class CrawlerBuilder
         return this;
     }
 
-    public CrawlerBuilder WithErrorHandler(IErrorHandler errorHandler)
+    public CrawlerBuilder WithProgressHandler(IProgressHandler progressHandler)
     {
-        ArgumentNullException.ThrowIfNull(errorHandler);
-        ErrorHandler = errorHandler;
+        ArgumentNullException.ThrowIfNull(progressHandler);
+        ProgressHandler = progressHandler;
 
         return this;
     }
@@ -74,7 +74,7 @@ public sealed class CrawlerBuilder
             UrlNormalizer ?? throw NotConfigured(nameof(UrlNormalizer)),
             LinkExtractor ?? throw NotConfigured(nameof(LinkExtractor)),
             CompletionCheck ?? throw NotConfigured(nameof(CompletionCheck)),
-            ErrorHandler ?? throw NotConfigured(nameof(ErrorHandler)));
+            ProgressHandler ?? throw NotConfigured(nameof(ProgressHandler)));
 
     private static InvalidOperationException NotConfigured(string component) =>
         new InvalidOperationException($"{component} is not configured. Call With{component} before {nameof(Build)}.");

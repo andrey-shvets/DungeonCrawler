@@ -1,9 +1,10 @@
 ﻿using System.Net;
 using System.Net.Sockets;
-using DungeonCrawler.ErrorHandlers;
 using DungeonCrawler.Filters;
+using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
+using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.Utils;
@@ -15,7 +16,7 @@ namespace DungeonCrawler.Tests;
 
 public sealed class CrawlerTests
 {
-    private IErrorHandler ErrorHandler { get; } = Substitute.For<IErrorHandler>();
+    private IProgressHandler ProgressHandler { get; } = Substitute.For<IProgressHandler>();
 
     [Test]
     public async Task CrawlAsync_StartPageWithoutLinks_ReturnsOnlyStartPage()
@@ -176,7 +177,7 @@ public sealed class CrawlerTests
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
-        await Assert.That(crawledPages[0].Links).IsEquivalentTo([server.Url("/a").AbsoluteUri]);
+        await Assert.That(crawledPages.Single(page => page.Url == startUrl.AbsoluteUri).Links).IsEquivalentTo([server.Url("/a").AbsoluteUri]);
     }
 
     [Test]
@@ -188,7 +189,7 @@ public sealed class CrawlerTests
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
-        await Assert.That(crawledPages[0].Links).IsEquivalentTo([server.Url("/dir/b").AbsoluteUri, server.Url("/c").AbsoluteUri]);
+        await Assert.That(crawledPages.Single(page => page.Url == startUrl.AbsoluteUri).Links).IsEquivalentTo([server.Url("/dir/b").AbsoluteUri, server.Url("/c").AbsoluteUri]);
     }
 
     [Test]
@@ -259,7 +260,7 @@ public sealed class CrawlerTests
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
-        ErrorHandler.DidNotReceiveWithAnyArgs().Handle(default!, default!);
+        ProgressHandler.DidNotReceive().Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -271,7 +272,7 @@ public sealed class CrawlerTests
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
-        await Assert.That(crawledPages[0].Links).IsEquivalentTo([server.Url("/a").AbsoluteUri]);
+        await Assert.That(crawledPages.Single(page => page.Url == startUrl.AbsoluteUri).Links).IsEquivalentTo([server.Url("/a").AbsoluteUri]);
     }
 
     [Test]
@@ -292,7 +293,7 @@ public sealed class CrawlerTests
         string[] expectedUrls = [server.Url("/").AbsoluteUri, unreadableUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
         await Assert.That(crawledPages.Single(page => page.Url == unreadableUrl.AbsoluteUri).Links).IsEmpty();
-        ErrorHandler.Received(1).Handle(unreadableUrl, Arg.Any<InvalidOperationException>());
+        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == unreadableUrl && page.Error is InvalidOperationException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -310,7 +311,7 @@ public sealed class CrawlerTests
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
-        ErrorHandler.DidNotReceiveWithAnyArgs().Handle(default!, default!);
+        ProgressHandler.DidNotReceive().Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -333,7 +334,35 @@ public sealed class CrawlerTests
         string[] expectedUrls = [server.Url("/").AbsoluteUri, brokenUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
         await Assert.That(crawledPages.Single(page => page.Url == brokenUrl.AbsoluteUri).Links).IsEmpty();
-        ErrorHandler.Received(1).Handle(brokenUrl, Arg.Any<HttpRequestException>());
+        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == brokenUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
+    }
+
+    [Test]
+    public async Task CrawlAsync_CompletionCheckThatReadsErrors_CanStopCrawlAfterError()
+    {
+        await using var server = await TestWebServer.StartAsync(app =>
+        {
+            app.MapHtml("/", """<a href="/broken">Broken</a><a href="/slow">Slow</a>""");
+            app.MapStatusCode("/broken", 404);
+            app.MapDelayedHtml("/slow", TimeSpan.FromSeconds(1), """<a href="/after">After</a>""");
+            app.MapHtml("/after", "<p>After</p>");
+        });
+        var brokenUrl = server.Url("/broken");
+        var completionCheck = Substitute.For<ICompletionCheck>();
+        completionCheck.IsComplete(Arg.Any<CrawlContext>())
+            .Returns(call => call.Arg<CrawlContext>().Errors.Any(error => error.Url == brokenUrl && error.Exception is HttpRequestException));
+        using var crawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(new UrlNormalizer())
+            .WithLinkExtractor(new RegexLinkExtractor())
+            .WithCompletionCheck(completionCheck)
+            .WithProgressHandler(ProgressHandler)
+            .Build();
+
+        var crawledPages = await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        await Assert.That(crawledPages.Select(page => page.Url)).Contains(brokenUrl.AbsoluteUri);
+        await Assert.That(crawledPages.Select(page => page.Url)).DoesNotContain(server.Url("/after").AbsoluteUri);
     }
 
     [Test]
@@ -346,7 +375,7 @@ public sealed class CrawlerTests
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([startUrl.AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
-        ErrorHandler.Received(1).Handle(startUrl, Arg.Any<HttpRequestException>());
+        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == startUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -368,7 +397,7 @@ public sealed class CrawlerTests
         string[] expectedUrls = [server.Url("/").AbsoluteUri, slowUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
         await Assert.That(crawledPages.Single(page => page.Url == slowUrl.AbsoluteUri).Links).IsEmpty();
-        ErrorHandler.Received(1).Handle(slowUrl, Arg.Any<TaskCanceledException>());
+        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == slowUrl && page.Error is TaskCanceledException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -455,8 +484,8 @@ public sealed class CrawlerTests
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri, missingUrl.AbsoluteUri]);
-        ErrorHandler.ReceivedWithAnyArgs(1).Handle(default!, default!);
-        ErrorHandler.Received(1).Handle(missingUrl, Arg.Any<HttpRequestException>());
+        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == missingUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -488,7 +517,7 @@ public sealed class CrawlerTests
         await cancellationTokenSource.CancelAsync();
 
         await Assert.That(async () => { await crawler.CrawlAsync(startUrl, cancellationTokenSource.Token); }).Throws<OperationCanceledException>();
-        ErrorHandler.DidNotReceiveWithAnyArgs().Handle(default!, default!);
+        ProgressHandler.DidNotReceive().Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -525,14 +554,14 @@ public sealed class CrawlerTests
     }
 
     /// <summary>
-    /// Creates a crawler with the standard components, the given page limit and the substitute <see cref="ErrorHandler"/>.
+    /// Creates a crawler with the standard components, the given page limit and the substitute <see cref="ProgressHandler"/>.
     /// </summary>
     /// <param name="maxPages">The number of crawled pages after which the crawl is complete.</param>
     /// <returns>The created crawler.</returns>
     private Crawler CreateCrawler(int maxPages = MaxPagesCompletionCheck.DefaultMaxPages) => CreateCrawler(new UrlNormalizer(), maxPages);
 
     /// <summary>
-    /// Creates a crawler with the given normalizer, the standard other components, the given page limit and the substitute <see cref="ErrorHandler"/>.
+    /// Creates a crawler with the given normalizer, the standard other components, the given page limit and the substitute <see cref="ProgressHandler"/>.
     /// </summary>
     /// <param name="urlNormalizer">The URL normalizer.</param>
     /// <param name="maxPages">The number of crawled pages after which the crawl is complete.</param>
@@ -543,6 +572,6 @@ public sealed class CrawlerTests
             .WithUrlNormalizer(urlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(new MaxPagesCompletionCheck(maxPages))
-            .WithErrorHandler(ErrorHandler)
+            .WithProgressHandler(ProgressHandler)
             .Build();
 }

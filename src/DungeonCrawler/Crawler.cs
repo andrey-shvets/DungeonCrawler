@@ -1,23 +1,24 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading.Channels;
-using DungeonCrawler.ErrorHandlers;
 using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
+using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 
 namespace DungeonCrawler;
 
 public sealed class Crawler : IDisposable
 {
-    internal Crawler(IUrlFilter urlFilter, IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor, ICompletionCheck completionCheck, IErrorHandler errorHandler)
+    internal Crawler(IUrlFilter urlFilter, IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor, ICompletionCheck completionCheck, IProgressHandler progressHandler)
     {
         UrlFilter = urlFilter;
         UrlNormalizer = urlNormalizer;
         LinkExtractor = linkExtractor;
         CompletionCheck = completionCheck;
-        ErrorHandler = errorHandler;
+        ProgressHandler = progressHandler;
 
         // The request timeout is applied per request, so that it also covers reading the response body.
         HttpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
@@ -44,7 +45,7 @@ public sealed class Crawler : IDisposable
     private IUrlNormalizer UrlNormalizer { get; }
     private ILinkExtractor LinkExtractor { get; }
     private ICompletionCheck CompletionCheck { get; }
-    private IErrorHandler ErrorHandler { get; }
+    private IProgressHandler ProgressHandler { get; }
 
     public async Task<List<CrawlResult>> CrawlAsync(Uri startUrl, CancellationToken cancellationToken)
     {
@@ -54,9 +55,10 @@ public sealed class Crawler : IDisposable
             throw new ArgumentException("URL must be absolute.", nameof(startUrl));
 
         var crawledPages = new ConcurrentQueue<CrawlResult>();
-        var context = new CrawlContext(startUrl, crawledPages);
-
+        var errors = new ConcurrentQueue<CrawlError>();
         var visitedUrls = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        var context = new CrawlContext(startUrl, crawledPages, errors, visitedUrls, Stopwatch.GetTimestamp());
+
         visitedUrls.TryAdd(UrlNormalizer.Normalize(startUrl), 0);
 
         // Unbounded, because every worker also writes: with a full bounded channel all workers could wait on a write and none would read.
@@ -73,13 +75,13 @@ public sealed class Crawler : IDisposable
         {
             try
             {
-                var page = await FetchPageAsync(url, context, visitedUrls, token);
+                var page = await FetchPageAsync(url, context, token);
 
                 if (page is null)
                     return;
 
                 if (page.Error is not null)
-                    ErrorHandler.Handle(page.FinalUrl, page.Error);
+                    errors.Enqueue(new CrawlError(page.FinalUrl, page.Error));
 
                 var links = new HashSet<string>(StringComparer.Ordinal);
 
@@ -101,6 +103,7 @@ public sealed class Crawler : IDisposable
                 }
 
                 crawledPages.Enqueue(new CrawlResult(UrlNormalizer.Normalize(page.FinalUrl), links));
+                ProgressHandler.Handle(page, context);
 
                 if (CompletionCheck.IsComplete(context))
                     channel.Writer.TryComplete();
@@ -122,14 +125,13 @@ public sealed class Crawler : IDisposable
     /// any other exception, including a cancellation requested by the caller, propagates.
     /// </summary>
     /// <param name="url">The URL to fetch.</param>
-    /// <param name="context">The crawl context the final (post-redirect) URL is checked against.</param>
-    /// <param name="visitedUrls">The normalized URLs that are queued or fetched; the final URL of a redirect is added.</param>
+    /// <param name="context">The crawl context the final (post-redirect) URL is checked against; the final URL of a redirect is added to its visited URLs.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>
     /// The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow or to a URL that is already known.
     /// A page that failed to load has no links and carries the error.
     /// </returns>
-    private async Task<Page?> FetchPageAsync(Uri url, CrawlContext context, ConcurrentDictionary<string, byte> visitedUrls, CancellationToken cancellationToken)
+    private async Task<FetchedPage?> FetchPageAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(RequestTimeout);
@@ -141,11 +143,11 @@ public sealed class Crawler : IDisposable
         }
         catch (HttpRequestException exception)
         {
-            return new Page(url, [], exception);
+            return new FetchedPage(url, [], exception);
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            return new Page(url, [], exception);
+            return new FetchedPage(url, [], exception);
         }
 
         using (response)
@@ -157,7 +159,7 @@ public sealed class Crawler : IDisposable
 
             var normalizedFinalUrl = UrlNormalizer.Normalize(finalUrl);
 
-            if (normalizedFinalUrl != UrlNormalizer.Normalize(url) && !visitedUrls.TryAdd(normalizedFinalUrl, 0))
+            if (normalizedFinalUrl != UrlNormalizer.Normalize(url) && !context.VisitedUrls.TryAdd(normalizedFinalUrl, 0))
                 return null;
 
             if (!response.IsSuccessStatusCode)
@@ -165,49 +167,41 @@ public sealed class Crawler : IDisposable
                 var message = $"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase}).";
                 var statusCodeError = new HttpRequestException(message, inner: null, response.StatusCode);
 
-                return new Page(finalUrl, [], statusCodeError);
+                return new FetchedPage(finalUrl, [], statusCodeError);
             }
 
             var isHtml = string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase);
 
             if (!isHtml)
-                return new Page(finalUrl, []);
+                return new FetchedPage(finalUrl, []);
 
             return await FetchLinksFormPageAsync(timeout, response, finalUrl, cancellationToken);
         }
     }
 
-    private async Task<Page?> FetchLinksFormPageAsync(CancellationTokenSource timeout, HttpResponseMessage response, Uri finalUrl, CancellationToken cancellationToken)
+    private async Task<FetchedPage?> FetchLinksFormPageAsync(CancellationTokenSource timeout, HttpResponseMessage response, Uri finalUrl, CancellationToken cancellationToken)
     {
         try
         {
             var links = await LinkExtractor.ExtractAsync(response.Content, finalUrl, timeout.Token);
 
-            return new Page(finalUrl, links);
+            return new FetchedPage(finalUrl, links);
         }
         catch (InvalidOperationException exception)
         {
-            return new Page(finalUrl, [], exception);
+            return new FetchedPage(finalUrl, [], exception);
         }
         catch (HttpRequestException exception)
         {
-            return new Page(finalUrl, [], exception);
+            return new FetchedPage(finalUrl, [], exception);
         }
         catch (IOException exception)
         {
-            return new Page(finalUrl, [], exception);
+            return new FetchedPage(finalUrl, [], exception);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            return new Page(finalUrl, [], exception);
+            return new FetchedPage(finalUrl, [], exception);
         }
     }
-
-    /// <summary>
-    /// A fetched page.
-    /// </summary>
-    /// <param name="FinalUrl">The URL after redirects; the requested URL when no response was received.</param>
-    /// <param name="Links">The links of the page; empty for non-HTML content and for a page that failed to load.</param>
-    /// <param name="Error">The error that made the page fail to load, or <see langword="null"/> when it loaded.</param>
-    private sealed record Page(Uri FinalUrl, IReadOnlyList<Uri> Links, Exception? Error = null);
 }

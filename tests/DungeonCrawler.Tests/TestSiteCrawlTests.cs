@@ -1,8 +1,8 @@
-﻿using DungeonCrawler.ErrorHandlers;
-using DungeonCrawler.Filters;
+﻿using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
+using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.TestCore.Sites;
@@ -17,7 +17,7 @@ namespace DungeonCrawler.Tests;
 [NotInParallel]
 public sealed class TestSiteCrawlTests
 {
-    private static IErrorHandler MockErrorHandler { get; } = Substitute.For<IErrorHandler>();
+    private static IProgressHandler MockProgressHandler { get; } = Substitute.For<IProgressHandler>();
 
     public static IEnumerable<Crawler> CrawlerSource()
     {
@@ -26,7 +26,7 @@ public sealed class TestSiteCrawlTests
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(new MaxPagesCompletionCheck())
-            .WithErrorHandler(MockErrorHandler)
+            .WithProgressHandler(MockProgressHandler)
             .Build();
 
         yield return CrawlerBuilder.Configure()
@@ -34,12 +34,12 @@ public sealed class TestSiteCrawlTests
             .WithUrlNormalizer(new CachingUrlNormalizer())
             .WithLinkExtractor(new ScanningLinkExtractor())
             .WithCompletionCheck(new MaxPagesCompletionCheck())
-            .WithErrorHandler(MockErrorHandler)
+            .WithProgressHandler(MockProgressHandler)
             .Build();
     }
 
     [Before(Test)]
-    public void ResetMockErrorHandler() => MockErrorHandler.ClearReceivedCalls();
+    public void ResetMockProgressHandler() => MockProgressHandler.ClearReceivedCalls();
 
     [Test]
     [MethodDataSource(nameof(CrawlerSource))]
@@ -57,9 +57,10 @@ public sealed class TestSiteCrawlTests
         await Assert.That(crawledPages.Select(page => page.Url).Distinct().Count()).IsEqualTo(521);
         await Assert.That(crawledPages.Count(page => page.Links.Count > 0)).IsEqualTo(501);
         await Assert.That(crawledPages.Count(page => page.Links.Count == 0)).IsEqualTo(20);
-        MockErrorHandler.ReceivedWithAnyArgs(10).Handle(default!, default!);
+        MockProgressHandler.ReceivedWithAnyArgs(521).Handle(default!, default!);
+        MockProgressHandler.Received(10).Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
 
         for (var index = 0; index < 10; index++)
-            MockErrorHandler.Received(1).Handle(server.Url($"/broken/{index}"), Arg.Any<HttpRequestException>());
+            MockProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == server.Url($"/broken/{index}") && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 }

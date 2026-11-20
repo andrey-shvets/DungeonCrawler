@@ -1,9 +1,9 @@
 ﻿using BenchmarkDotNet.Attributes;
-using DungeonCrawler.ErrorHandlers;
 using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
+using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.TestCore.Sites;
@@ -39,13 +39,13 @@ public class TestSiteCrawlBenchmarks
         Server = await TestWebServer.StartAsync(application => application.MapTestSite(() => Site));
         Site = TestSiteGenerator.Generate(Server.BaseUrl);
 
-        // Errors are discarded, so that writing the site's broken links to the console does not affect the measurement.
+        // Progress lines are discarded, so that writing to the console does not affect the measurement.
         DefaultCrawler = CrawlerBuilder.Configure()
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(new MaxPagesCompletionCheck())
-            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
         CachingUrlNormalizerCrawler = CrawlerBuilder.Configure()
@@ -53,7 +53,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(new MaxPagesCompletionCheck())
-            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
         ScanningLinkExtractorCrawler = CrawlerBuilder.Configure()
@@ -61,7 +61,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(ScanningLinkExtractor)
             .WithCompletionCheck(new MaxPagesCompletionCheck())
-            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
         OptimizedCrawler = CrawlerBuilder.Configure()
@@ -69,7 +69,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(ScanningLinkExtractor)
             .WithCompletionCheck(new MaxPagesCompletionCheck())
-            .WithErrorHandler(new ConsoleErrorHandler(TextWriter.Null))
+            .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
         await EnsureCompleteCrawlAsync(DefaultCrawler);

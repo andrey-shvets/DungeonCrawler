@@ -1,4 +1,6 @@
-﻿using Bogus;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
+using Bogus;
 using DungeonCrawler.Models;
 
 namespace DungeonCrawler.Tests.Utils;
@@ -94,5 +96,8 @@ public sealed class CrawlContextBuilder
     public CrawlContext Build() =>
         new CrawlContext(
             StartUrl ?? throw new InvalidOperationException($"{nameof(StartUrl)} is not configured. Call {nameof(WithStartUrl)} before {nameof(Build)}."),
-            [.. CrawledPages]);
+            [.. CrawledPages],
+            [],
+            new ConcurrentDictionary<string, byte>(StringComparer.Ordinal),
+            Stopwatch.GetTimestamp());
 }

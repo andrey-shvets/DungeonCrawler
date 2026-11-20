@@ -452,8 +452,8 @@ Implemented one step at a time; after each step the user gives feedback and appr
 
 - [x] 1. Phase 6 section in this document
 - [x] 2. Remove sequential crawling; rename the `Concurrent*` components
-- [ ] 3. `CrawlContext`: start timestamp and elapsed time, errors, visited set, `GetOrAddState<T>`
-- [ ] 4. `FetchedPage`, `IProgressHandler`, `ConsoleProgressHandler`; `IErrorHandler` and `ConsoleErrorHandler` removed
+- [x] 3. `CrawlContext`: start timestamp and elapsed time, errors, visited set, `GetOrAddState<T>`
+- [x] 4. `FetchedPage`, `IProgressHandler`, `ConsoleProgressHandler`; `IErrorHandler` and `ConsoleErrorHandler` removed
 - [ ] 5. Completion checks: `CompletionResult`, `CheckCompletion`, predicate, pages and elapsed-time checks, composite, `CompletionCheckBuilder`; `MaxPagesCompletionCheck` removed
 - [ ] 6. Filters: composite, `UrlFilterBuilder`, scheme, whitelist and blacklist filters; `ScopeFilter` removed; `BuildDefault()` updated
 - [ ] 7. Visited filter; start URL filtered; final URL filtered only after a redirect
@@ -466,6 +466,8 @@ Implemented one step at a time; after each step the user gives feedback and appr
 
 - [x] Session start: Phase 5 declared complete by the user; Phase 6 scope agreed
 - [x] Step 2: `SequentialCrawler`, `BuildSequential()`, `CrawlerComparisonBenchmarks`, the non-thread-safe `CachingUrlNormalizer` and `ScanningLinkExtractor` and their tests removed; `ConcurrentCachingUrlNormalizer` and `ConcurrentScanningLinkExtractor` (and their tests) renamed to `CachingUrlNormalizer` and `ScanningLinkExtractor`; `TestSiteCrawlTests` back to one test method with two setups. Build clean (0 warnings); 3 runs: 307 tests: 303 passed, 4 skipped, 0 failed. `TestSiteCrawlBenchmarks` dry run (`--job Dry`): setup check passes for all four setups
+- [x] Step 3: `CrawlContext` gains `Errors` (`IReadOnlyCollection<CrawlError>`; new record `CrawlError(Uri Url, Exception Exception)`), `VisitedUrls` (`ConcurrentDictionary<string, byte>`, moved from `CrawlAsync`; `FetchPageAsync` reads it from the context), `StartTimestamp` (`Stopwatch.GetTimestamp()`) with `Elapsed`, and `GetOrAddState<T>` (keyed by owner reference, `ReferenceEqualityComparer`). `Crawler` adds each error to the context. Tests: `CrawlContextTests` (7: state per owner, per context, by reference; argument guards; elapsed time), `CrawlAsync_CompletionCheckThatReadsErrors_CanStopCrawlAfterError` (a completion check that reads `Errors` stops the crawl after a 404; a page behind a slow page is not crawled; replaces a test that inspected the context, by user feedback: test behaviour, not internal state). Build clean (0 warnings); 3 runs: 315 tests: 311 passed, 4 skipped, 0 failed
+- [x] Step 4: `Crawler.Page` is the public `Models/FetchedPage`; `IProgressHandler.Handle(FetchedPage, CrawlContext)` is called for each fetched page after it is added to the crawled pages (pages discarded after a redirect are not passed); `ConsoleProgressHandler` (folder `ProgressHandlers/`, writes to `Console.Error` by default, synchronized) writes `<url>: <n> links` or `<url>: <exception type>: <message>`; `IErrorHandler` and `ConsoleErrorHandler` removed; `CrawlerBuilder.WithProgressHandler`. Tests: `ConsoleProgressHandlerTests` (8 tests, 9 cases); `CrawlerTests` and `TestSiteCrawlTests` check the progress handler calls (`TestSiteCrawlTests`: 521 calls, 10 with an error). Three `CrawlerTests` read the start page as `crawledPages[0]`, which a parallel crawl does not guarantee (one failure in 3 runs); they now select the start page by URL. Build clean (0 warnings); 5 runs: 315 tests: 311 passed, 4 skipped, 0 failed
 
 ### Decisions
 

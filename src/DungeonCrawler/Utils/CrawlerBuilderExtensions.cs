@@ -1,7 +1,7 @@
-﻿using DungeonCrawler.ErrorHandlers;
-using DungeonCrawler.Filters;
+﻿using DungeonCrawler.Filters;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
+using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 
 namespace DungeonCrawler.Utils;
@@ -20,7 +20,7 @@ public static class CrawlerBuilderExtensions
                 .WithUrlNormalizer(new UrlNormalizer())
                 .WithLinkExtractor(new RegexLinkExtractor())
                 .WithCompletionCheck(new MaxPagesCompletionCheck())
-                .WithErrorHandler(new ConsoleErrorHandler())
+                .WithProgressHandler(new ConsoleProgressHandler())
                 .Build();
     }
 }

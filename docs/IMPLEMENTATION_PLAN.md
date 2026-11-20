@@ -500,7 +500,7 @@ Implemented one step at a time; after each step the user gives feedback and appr
 
 ## Phase 7 — Minor Fixes
 
-**Status: in progress.**
+**Status: complete.**
 
 ### Scope (stated by the user)
 
@@ -518,3 +518,25 @@ Implemented one step at a time; after each step the user gives feedback and appr
 
 | Decision | Rationale |
 |---|---|
+
+## Phase 8 — Mutation Testing
+
+**Status: in progress.**
+
+### Scope (stated by the user)
+
+- Add mutation testing to the solution, run it and look at the results.
+- What to do with the surviving mutants is decided afterwards.
+
+### Progress
+
+- [x] Stryker.NET 5.1.0 as a local tool (`dotnet-tools.json` in the repository root, created by `dotnet new tool-manifest`); `tests/DungeonCrawler.Tests/stryker-config.json` (project `DungeonCrawler.csproj`, test runner `mtp`, reporters html, progress, cleartext); `StrykerOutput/` in `.gitignore`; `README.md` section "Mutation tests". Stryker warns that the MTP runner is in preview. Run 1 (command-line options): 454 mutants; 246 killed, 37 timeout, 50 survived, 19 no coverage, 27 compile errors, 75 ignored (block already covered); score 80.40 %, 3 min 33 s. Run 2 (config file): 240 killed, 47 timeout, 46 survived, same other counts; score 81.53 %, 4 min 8 s. The timeout count differs between runs
+- [x] Tests for the reasonable surviving and uncovered mutants (user decision; no new tests for the builders, user decision): `CrawlerTests` connection dropped and body stalled longer than `RequestTimeout` while reading the body, for both link extractors (`TestCore` routes `MapAbortedHtml`, `MapStalledHtml`); `LinkExtractorTests` anchors at every position around the 16 KB read buffer boundary, an `href` longer than the read buffer, HTML ending inside an `href` attribute or an unquoted value, unsupported charset; `ScanningLinkExtractorTests` absolute link cached across origins and cleared by `Clear`; `UrlNormalizerTests` 4 percent-encoding cases; `AllowedHostsFilterTests` the invalid entry is named in the message; new `CompletionResultTests`. Not addressed: exception message texts, reason texts compared with the same property, guards whose next call throws the same exception, the `NEW ACHIEVEMENT!` line, `>=` of the time limit, mutants of the `CachingUrlNormalizer` fast path and the `ScanningLinkExtractor` buffer growth that do not change the result, the builders. 450 tests: 446 passed, 4 skipped, 0 failed (2 runs). Stryker: 274 killed, 34 timeout, 36 survived, 8 no coverage; score 87.50 % (was 80.40 % / 81.53 %)
+- [x] `stryker-config.json`: `"ignore-methods": [ "*Exception.ctor" ]` (user decision): the arguments of exception constructors (message texts) are not mutated; the `throw` statements still are. 10 mutants ignored by the method filter. Stryker: 278 killed, 30 timeout, 27 survived, 7 no coverage; score 90.06 %
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| Stryker.NET 5.1.0 as a local tool with the MTP test runner, configured in `tests/DungeonCrawler.Tests/stryker-config.json` | TUnit runs only on Microsoft.Testing.Platform; the MTP runner of Stryker.NET is in preview |
+| Exception constructors are excluded from mutation (`ignore-methods`) | User decision: the tests check exception types, not message texts |
+| No new tests for the builders | User decision |

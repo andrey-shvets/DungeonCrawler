@@ -189,6 +189,10 @@ public sealed class UrlNormalizerTests(IUrlNormalizer normalizer)
     [Arguments("https://carlme.example.com/a%2fb", "https://carlme.example.com/a%2Fb")]
     [Arguments("https://carlme.example.com/a?q=%2f", "https://carlme.example.com/a?q=%2F")]
     [Arguments("https://carlme.example.com/caf%c3%a9", "https://carlme.example.com/caf%C3%A9")]
+    [Arguments("https://carlme.example.com/a%2Fb%2fc", "https://carlme.example.com/a%2Fb%2Fc")]
+    [Arguments("https://carlme.example.com/a%c3%A9", "https://carlme.example.com/a%C3%A9")]
+    [Arguments("https://carlme.example.com/a%C3%a9", "https://carlme.example.com/a%C3%A9")]
+    [Arguments("https://carlme.example.com/a%2f", "https://carlme.example.com/a%2F")]
     public async Task Normalize_LowercaseHexInPercentEncoding_UppercasesHexDigits(string urlString, string expected)
     {
         var url = new Uri(urlString);

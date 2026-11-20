@@ -82,6 +82,14 @@ public sealed class AllowedHostsFilterTests
     }
 
     [Test]
+    public async Task Constructor_InvalidEntry_NamesTheEntryInTheMessage()
+    {
+        var exception = await Assert.That(() => new AllowedHostsFilter(["carlme.example.com/a"])).Throws<ArgumentException>();
+
+        await Assert.That(exception!.Message).Contains("'carlme.example.com/a'");
+    }
+
+    [Test]
     public async Task Constructor_NullHosts_ThrowsArgumentNullException()
     {
         await Assert.That(() => new AllowedHostsFilter(null!)).ThrowsExactly<ArgumentNullException>();

@@ -271,6 +271,69 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     }
 
     [Test]
+    public async Task ExtractAsync_AnchorsAtEveryPositionAroundReadBufferBoundary_ReturnsLinks()
+    {
+        var pageUrl = new Uri("https://carlme.example.com/dir/page");
+        var anchors = """<a title="t" href="/a">A</a><a href='/b'>B</a><a href=/c>C</a>""";
+        string[] expectedLinks = ["https://carlme.example.com/a", "https://carlme.example.com/b", "https://carlme.example.com/c"];
+        var failedOffsets = new List<int>();
+
+        for (var offset = 16 * 1024 - anchors.Length - 2; offset <= 16 * 1024 + 2; offset++)
+        {
+            var links = await ExtractAbsoluteUrisAsync(new string(' ', offset) + anchors, pageUrl);
+
+            if (!links.SequenceEqual(expectedLinks))
+                failedOffsets.Add(offset);
+        }
+
+        await Assert.That(failedOffsets).IsEmpty();
+    }
+
+    [Test]
+    public async Task ExtractAsync_HrefLongerThanReadBuffer_ReturnsLink()
+    {
+        var pageUrl = new Uri("https://carlme.example.com/dir/page");
+        var path = "/" + new string('a', 40 * 1024);
+
+        var links = await ExtractAbsoluteUrisAsync($"""<a href="{path}">A</a>""", pageUrl);
+
+        await Assert.That(links).IsEquivalentTo([$"https://carlme.example.com{path}"]);
+    }
+
+    [Test]
+    [Arguments("<a href")]
+    [Arguments("<a href=")]
+    [Arguments("<a href= ")]
+    public async Task ExtractAsync_HtmlEndingInsideHrefAttributeWithoutValue_ReturnsNoLinks(string html)
+    {
+        var pageUrl = new Uri("https://carlme.example.com/dir/page");
+
+        var links = await ExtractAbsoluteUrisAsync(html, pageUrl);
+
+        await Assert.That(links).IsEmpty();
+    }
+
+    [Test]
+    public async Task ExtractAsync_HtmlEndingInsideUnquotedHrefValue_ReturnsLink()
+    {
+        var pageUrl = new Uri("https://carlme.example.com/dir/page");
+
+        var links = await ExtractAbsoluteUrisAsync("<a href=/a", pageUrl);
+
+        await Assert.That(links).IsEquivalentTo(["https://carlme.example.com/a"]);
+    }
+
+    [Test]
+    public async Task ExtractAsync_UnsupportedCharset_ThrowsInvalidOperationException()
+    {
+        var pageUrl = new Uri("https://carlme.example.com/dir/page");
+        using var content = new ByteArrayContent(Encoding.UTF8.GetBytes("""<a href="/a">A</a>"""));
+        content.Headers.TryAddWithoutValidation("Content-Type", "text/html; charset=x-unknown");
+
+        await Assert.That(async () => { await Extractor.ExtractAsync(content, pageUrl, CancellationToken.None); }).Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task ExtractAsync_NullContent_ThrowsArgumentNullException()
     {
         var pageUrl = new Uri("https://carlme.example.com/dir/page?x=1");

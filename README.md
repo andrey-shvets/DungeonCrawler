@@ -65,6 +65,18 @@ Code coverage:
 dotnet test --project tests/DungeonCrawler.Tests --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 ```
 
+## Mutation tests
+
+Stryker.NET is installed as a local tool; the settings are in `tests/DungeonCrawler.Tests/stryker-config.json`.
+
+```powershell
+dotnet tool restore
+cd tests/DungeonCrawler.Tests
+dotnet stryker
+```
+
+The HTML report is written to `tests/DungeonCrawler.Tests/StrykerOutput/`.
+
 ## Benchmarks
 
 The benchmarks use BenchmarkDotNet and must run in Release:

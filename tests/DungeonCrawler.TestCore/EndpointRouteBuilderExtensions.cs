@@ -147,4 +147,48 @@ public static class EndpointRouteBuilderExtensions
 
         return endpoints;
     }
+
+    /// <summary>
+    /// Maps a GET route that sends the HTML headers and the first part of the body, then drops the connection.
+    /// </summary>
+    /// <param name="endpoints">The route builder.</param>
+    /// <param name="path">The route path.</param>
+    /// <param name="partialHtml">The part of the body sent before the connection is dropped.</param>
+    /// <returns>The route builder, for chaining.</returns>
+    public static IEndpointRouteBuilder MapAbortedHtml(this IEndpointRouteBuilder endpoints, string path, string partialHtml)
+    {
+        endpoints.MapGet(path, async (HttpContext context) =>
+        {
+            context.Response.ContentType = "text/html";
+            context.Response.ContentLength = partialHtml.Length * 10L;
+            await context.Response.WriteAsync(partialHtml, context.RequestAborted);
+            await context.Response.Body.FlushAsync(context.RequestAborted);
+            context.Abort();
+        });
+
+        return endpoints;
+    }
+
+    /// <summary>
+    /// Maps a GET route that sends the HTML headers and the first part of the body, then waits before sending the rest.
+    /// The wait ends early when the client aborts the request.
+    /// </summary>
+    /// <param name="endpoints">The route builder.</param>
+    /// <param name="path">The route path.</param>
+    /// <param name="partialHtml">The part of the body sent before the wait.</param>
+    /// <param name="delay">How long to wait before sending the rest of the body.</param>
+    /// <returns>The route builder, for chaining.</returns>
+    public static IEndpointRouteBuilder MapStalledHtml(this IEndpointRouteBuilder endpoints, string path, string partialHtml, TimeSpan delay)
+    {
+        endpoints.MapGet(path, async (HttpContext context) =>
+        {
+            context.Response.ContentType = "text/html";
+            await context.Response.WriteAsync(partialHtml, context.RequestAborted);
+            await context.Response.Body.FlushAsync(context.RequestAborted);
+            await Task.Delay(delay, context.RequestAborted);
+            await context.Response.WriteAsync("</body></html>", context.RequestAborted);
+        });
+
+        return endpoints;
+    }
 }

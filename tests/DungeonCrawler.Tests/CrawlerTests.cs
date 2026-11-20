@@ -20,6 +20,12 @@ public sealed class CrawlerTests
 {
     private const int DefaultMaxPages = 1000;
 
+    public static IEnumerable<Func<ILinkExtractor>> LinkExtractors()
+    {
+        yield return () => new RegexLinkExtractor();
+        yield return () => new ScanningLinkExtractor();
+    }
+
     private IProgressHandler ProgressHandler { get; } = Substitute.For<IProgressHandler>();
 
     [Test]
@@ -447,6 +453,48 @@ public sealed class CrawlerTests
     }
 
     [Test]
+    [MethodDataSource(nameof(LinkExtractors))]
+    public async Task CrawlAsync_ConnectionDroppedWhileReadingBody_ReportsErrorAndContinuesCrawl(ILinkExtractor linkExtractor)
+    {
+        await using var server = await TestWebServer.StartAsync(app =>
+        {
+            app.MapHtml("/", """<a href="/dropped">Dropped</a><a href="/ok">OK</a>""");
+            app.MapAbortedHtml("/dropped", "<html><body><a href=\"/a\">A</a>");
+            app.MapHtml("/ok", "<p>OK</p>");
+        });
+        using var crawler = CreateCrawler(server.BaseUrl, new UrlNormalizer(), linkExtractor: linkExtractor);
+        var droppedUrl = server.Url("/dropped");
+
+        var crawledPages = await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        string[] expectedUrls = [server.Url("/").AbsoluteUri, droppedUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
+        await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
+        await Assert.That(crawledPages.Single(page => page.Url == droppedUrl.AbsoluteUri).Links).IsEmpty();
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == droppedUrl && page.Error != null), Arg.Any<CrawlContext>());
+    }
+
+    [Test]
+    [MethodDataSource(nameof(LinkExtractors))]
+    public async Task CrawlAsync_BodyStalledLongerThanRequestTimeout_ReportsTimeoutAndContinuesCrawl(ILinkExtractor linkExtractor)
+    {
+        await using var server = await TestWebServer.StartAsync(app =>
+        {
+            app.MapHtml("/", """<a href="/stalled">Stalled</a><a href="/ok">OK</a>""");
+            app.MapStalledHtml("/stalled", "<html><body><a href=\"/a\">A</a>", Crawler.RequestTimeout * 2);
+            app.MapHtml("/ok", "<p>OK</p>");
+        });
+        using var crawler = CreateCrawler(server.BaseUrl, new UrlNormalizer(), linkExtractor: linkExtractor);
+        var stalledUrl = server.Url("/stalled");
+
+        var crawledPages = await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        string[] expectedUrls = [server.Url("/").AbsoluteUri, stalledUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
+        await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
+        await Assert.That(crawledPages.Single(page => page.Url == stalledUrl.AbsoluteUri).Links).IsEmpty();
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == stalledUrl && page.Error is OperationCanceledException), Arg.Any<CrawlContext>());
+    }
+
+    [Test]
     public async Task CrawlAsync_InScopeRedirect_ReturnsFinalUrlWithLinksResolvedAgainstIt()
     {
         await using var server = await TestWebServer.StartAsync(app =>
@@ -684,11 +732,11 @@ public sealed class CrawlerTests
     /// <param name="urlNormalizer">The URL normalizer.</param>
     /// <param name="maxPages">The number of crawled pages after which the crawl is complete.</param>
     /// <returns>The created crawler.</returns>
-    private Crawler CreateCrawler(Uri allowedUrl, IUrlNormalizer urlNormalizer, int maxPages = DefaultMaxPages) =>
+    private Crawler CreateCrawler(Uri allowedUrl, IUrlNormalizer urlNormalizer, int maxPages = DefaultMaxPages, ILinkExtractor? linkExtractor = null) =>
         CrawlerBuilder.Configure()
             .WithUrlFilter(CreateUrlFilter(allowedUrl, urlNormalizer))
             .WithUrlNormalizer(urlNormalizer)
-            .WithLinkExtractor(new RegexLinkExtractor())
+            .WithLinkExtractor(linkExtractor ?? new RegexLinkExtractor())
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(maxPages).Build())
             .WithProgressHandler(ProgressHandler)
             .Build();

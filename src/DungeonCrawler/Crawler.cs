@@ -14,6 +14,9 @@ public sealed class Crawler : IDisposable
 {
     internal Crawler(IUrlFilter urlFilter, IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor, ICompletionCheck completionCheck, IProgressHandler progressHandler)
     {
+        if (!IncludesVisitedUrlFilter(urlFilter))
+            throw new ArgumentException($"The URL filter must include a {nameof(VisitedUrlFilter)}; without it, a site with cyclic links is crawled endlessly.", nameof(urlFilter));
+
         UrlFilter = urlFilter;
         UrlNormalizer = urlNormalizer;
         LinkExtractor = linkExtractor;
@@ -33,7 +36,7 @@ public sealed class Crawler : IDisposable
     /// <summary>
     /// Gets the <c>User-Agent</c> header value sent with each request.
     /// </summary>
-    public static string UserAgent { get; } = "DungeonCrawler/1.0";
+    public static string UserAgent { get; } = "DungeonCrawler/0.42";
 
     /// <summary>
     /// Gets the maximum number of pages processed at the same time.
@@ -44,6 +47,11 @@ public sealed class Crawler : IDisposable
     /// Gets the reason passed to <see cref="IProgressHandler.OnCrawlFinished"/> when no completion condition was met.
     /// </summary>
     public static string AllPagesCrawledReason { get; } = "All reachable pages crawled";
+
+    /// <summary>
+    /// Gets the reason passed to <see cref="IProgressHandler.OnCrawlFinished"/> when the URL filter rejects the start URL.
+    /// </summary>
+    public static string StartUrlNotAllowedReason { get; } = "Start URL not allowed by the URL filter";
 
     private HttpClient HttpClient { get; }
     private IUrlFilter UrlFilter { get; }
@@ -61,11 +69,16 @@ public sealed class Crawler : IDisposable
 
         var crawledPages = new ConcurrentQueue<CrawlResult>();
         var errors = new ConcurrentQueue<CrawlError>();
-        var visitedUrls = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
-        var context = new CrawlContext(startUrl, crawledPages, errors, visitedUrls, Stopwatch.GetTimestamp());
+        var context = new CrawlContext(startUrl, crawledPages, errors, new ConcurrentDictionary<string, byte>(StringComparer.Ordinal), Stopwatch.GetTimestamp());
 
-        visitedUrls.TryAdd(UrlNormalizer.Normalize(startUrl), 0);
         ProgressHandler.OnCrawlStarted(context);
+
+        if (!UrlFilter.IsAllowedToCrawl(startUrl, context))
+        {
+            ProgressHandler.OnCrawlFinished(context, StartUrlNotAllowedReason);
+
+            return [];
+        }
 
         // Unbounded, because every worker also writes: with a full bounded channel all workers could wait on a write and none would read.
         var channel = Channel.CreateUnbounded<Uri>();
@@ -102,9 +115,6 @@ public sealed class Crawler : IDisposable
                     if (!UrlFilter.IsAllowedToCrawl(link, context))
                         continue;
 
-                    if (!visitedUrls.TryAdd(normalizedLink, 0))
-                        continue;
-
                     Interlocked.Increment(ref pendingUrls);
                     channel.Writer.TryWrite(link);
                 }
@@ -134,15 +144,18 @@ public sealed class Crawler : IDisposable
 
     public void Dispose() => HttpClient.Dispose();
 
+    private static bool IncludesVisitedUrlFilter(IUrlFilter urlFilter) =>
+        urlFilter is VisitedUrlFilter || urlFilter is CompositeUrlFilter compositeUrlFilter && compositeUrlFilter.Includes<VisitedUrlFilter>();
+
     /// <summary>
     /// Fetches a page and extracts its links. A failed request, a timeout, an error status code and unreadable content make the page fail to load;
     /// any other exception, including a cancellation requested by the caller, propagates.
     /// </summary>
     /// <param name="url">The URL to fetch.</param>
-    /// <param name="context">The crawl context the final (post-redirect) URL is checked against; the final URL of a redirect is added to its visited URLs.</param>
+    /// <param name="context">The crawl context the final URL of a redirect is checked against.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>
-    /// The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow or to a URL that is already known.
+    /// The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow.
     /// A page that failed to load has no links and carries the error.
     /// </returns>
     private async Task<FetchedPage?> FetchPageAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
@@ -168,12 +181,7 @@ public sealed class Crawler : IDisposable
         {
             var finalUrl = response.RequestMessage?.RequestUri ?? url;
 
-            if (!UrlFilter.IsAllowedToCrawl(finalUrl, context))
-                return null;
-
-            var normalizedFinalUrl = UrlNormalizer.Normalize(finalUrl);
-
-            if (normalizedFinalUrl != UrlNormalizer.Normalize(url) && !context.VisitedUrls.TryAdd(normalizedFinalUrl, 0))
+            if (UrlNormalizer.Normalize(finalUrl) != UrlNormalizer.Normalize(url) && !UrlFilter.IsAllowedToCrawl(finalUrl, context))
                 return null;
 
             if (!response.IsSuccessStatusCode)

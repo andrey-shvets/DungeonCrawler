@@ -34,7 +34,7 @@ public sealed class TestSiteCrawlTests
         await using var server = await TestWebServer.StartAsync(app => app.MapTestSite(() => site!));
         site = TestSiteGenerator.Generate(server.BaseUrl);
         using var crawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(server.BaseUrl.Authority).Build())
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(server.BaseUrl.Authority).WithVisitedUrlFilter(urlNormalizer).Build())
             .WithUrlNormalizer(urlNormalizer)
             .WithLinkExtractor(linkExtractor)
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())

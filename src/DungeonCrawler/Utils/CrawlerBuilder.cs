@@ -68,6 +68,7 @@ public sealed class CrawlerBuilder
     /// </summary>
     /// <returns>The created crawler.</returns>
     /// <exception cref="InvalidOperationException">A component was not configured.</exception>
+    /// <exception cref="ArgumentException">The URL filter does not include a <see cref="VisitedUrlFilter"/>.</exception>
     public Crawler Build() =>
         new Crawler(
             UrlFilter ?? throw NotConfigured(nameof(UrlFilter)),

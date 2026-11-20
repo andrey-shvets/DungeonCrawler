@@ -1,9 +1,10 @@
 ﻿using DungeonCrawler.Filters;
+using DungeonCrawler.Normalizers;
 
 namespace DungeonCrawler.Utils;
 
 /// <summary>
-/// Configures the filters of a <see cref="CompositeUrlFilter"/> and creates it. The filters run in the order they are added.
+/// Configures the filters of a <see cref="CompositeUrlFilter"/> and creates it. The filters run in the order they are added; the visited filter runs last.
 /// </summary>
 public sealed class UrlFilterBuilder
 {
@@ -12,6 +13,8 @@ public sealed class UrlFilterBuilder
     }
 
     private List<IUrlFilter> Filters { get; } = [];
+
+    private VisitedUrlFilter? VisitedUrlFilter { get; set; }
 
     public static UrlFilterBuilder Configure() => new UrlFilterBuilder();
 
@@ -40,10 +43,24 @@ public sealed class UrlFilterBuilder
     public UrlFilterBuilder BlockHosts(params IEnumerable<string> hosts) => Add(new BlockedHostsFilter(hosts));
 
     /// <summary>
+    /// Adds a filter that rejects URLs already queued or fetched in the crawl and records the others. It runs after every other filter,
+    /// wherever it is added, so that a URL another filter rejects is not recorded. A later call replaces the normalizer.
+    /// </summary>
+    /// <param name="urlNormalizer">The normalizer that gives the visited key of a URL; the same one the crawler uses.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="urlNormalizer"/> is <see langword="null"/>.</exception>
+    public UrlFilterBuilder WithVisitedUrlFilter(IUrlNormalizer urlNormalizer)
+    {
+        VisitedUrlFilter = new VisitedUrlFilter(urlNormalizer);
+
+        return this;
+    }
+
+    /// <summary>
     /// Creates a filter that allows a URL when every added filter allows it. Without added filters, it allows every URL.
     /// </summary>
     /// <returns>The created filter.</returns>
-    public CompositeUrlFilter Build() => new CompositeUrlFilter([.. Filters]);
+    public CompositeUrlFilter Build() => new CompositeUrlFilter(VisitedUrlFilter is null ? [.. Filters] : [.. Filters, VisitedUrlFilter]);
 
     private UrlFilterBuilder Add(IUrlFilter filter)
     {

@@ -1,4 +1,5 @@
-﻿using DungeonCrawler.Utils;
+﻿using DungeonCrawler.Normalizers;
+using DungeonCrawler.Utils;
 
 namespace DungeonCrawler.Tests.Utils;
 
@@ -44,6 +45,31 @@ public sealed class UrlFilterBuilderTests
         builder.BlockHosts("carlme.example.com");
 
         await Assert.That(filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), CrawlContextBuilder.BuildDefault())).IsTrue();
+    }
+
+    [Test]
+    public async Task WithVisitedUrlFilter_AddedBeforeOtherFilters_RunsLastSoRejectedUrlsAreNotRecorded()
+    {
+        var filter = UrlFilterBuilder.Configure()
+            .WithVisitedUrlFilter(new UrlNormalizer())
+            .BlockHosts("example.org")
+            .Build();
+        var context = CrawlContextBuilder.BuildDefault();
+
+        var blockedIsAllowed = filter.IsAllowedToCrawl(new Uri("https://example.org/a"), context);
+        var firstIsAllowed = filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), context);
+        var secondIsAllowed = filter.IsAllowedToCrawl(new Uri("https://carlme.example.com/a"), context);
+
+        await Assert.That(blockedIsAllowed).IsFalse();
+        await Assert.That(firstIsAllowed).IsTrue();
+        await Assert.That(secondIsAllowed).IsFalse();
+        await Assert.That(context.VisitedUrls.Keys).IsEquivalentTo(["https://carlme.example.com/a"]);
+    }
+
+    [Test]
+    public async Task WithVisitedUrlFilter_NullNormalizer_ThrowsArgumentNullException()
+    {
+        await Assert.That(() => UrlFilterBuilder.Configure().WithVisitedUrlFilter(null!)).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]

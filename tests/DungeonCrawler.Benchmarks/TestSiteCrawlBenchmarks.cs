@@ -1,4 +1,5 @@
 ﻿using BenchmarkDotNet.Attributes;
+using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
@@ -21,6 +22,8 @@ public class TestSiteCrawlBenchmarks
 
     private Crawler DefaultCrawler { get; set; } = null!;
 
+    private UrlNormalizer DefaultUrlNormalizer { get; } = new UrlNormalizer();
+
     private CachingUrlNormalizer CachingUrlNormalizer { get; } = new CachingUrlNormalizer();
 
     private Crawler CachingUrlNormalizerCrawler { get; set; } = null!;
@@ -39,15 +42,15 @@ public class TestSiteCrawlBenchmarks
 
         // Progress lines are discarded, so that writing to the console does not affect the measurement.
         DefaultCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
-            .WithUrlNormalizer(new UrlNormalizer())
+            .WithUrlFilter(CreateUrlFilter(DefaultUrlNormalizer))
+            .WithUrlNormalizer(DefaultUrlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
         CachingUrlNormalizerCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
+            .WithUrlFilter(CreateUrlFilter(CachingUrlNormalizer))
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
@@ -55,15 +58,15 @@ public class TestSiteCrawlBenchmarks
             .Build();
 
         ScanningLinkExtractorCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
-            .WithUrlNormalizer(new UrlNormalizer())
+            .WithUrlFilter(CreateUrlFilter(DefaultUrlNormalizer))
+            .WithUrlNormalizer(DefaultUrlNormalizer)
             .WithLinkExtractor(ScanningLinkExtractor)
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
         OptimizedCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
+            .WithUrlFilter(CreateUrlFilter(CachingUrlNormalizer))
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(ScanningLinkExtractor)
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
@@ -138,4 +141,7 @@ public class TestSiteCrawlBenchmarks
         if (crawledPages.Count != Site.ExpectedCrawlResultCount)
             throw new InvalidOperationException($"The crawl returned {crawledPages.Count} results; a complete crawl of the test site returns {Site.ExpectedCrawlResultCount}.");
     }
+
+    private CompositeUrlFilter CreateUrlFilter(IUrlNormalizer urlNormalizer) =>
+        UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).WithVisitedUrlFilter(urlNormalizer).Build();
 }

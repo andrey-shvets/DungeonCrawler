@@ -11,6 +11,15 @@ public sealed class CompositeUrlFilter : IUrlFilter
 
     private IReadOnlyList<IUrlFilter> Filters { get; }
 
+    /// <summary>
+    /// Checks whether this filter, or a composite filter inside it, has a filter of the given type.
+    /// </summary>
+    /// <typeparam name="T">The filter type.</typeparam>
+    /// <returns><see langword="true"/> when a filter of type <typeparamref name="T"/> is included.</returns>
+    internal bool Includes<T>()
+        where T : IUrlFilter =>
+        Filters.Any(filter => filter is T || filter is CompositeUrlFilter compositeUrlFilter && compositeUrlFilter.Includes<T>());
+
     /// <inheritdoc/>
     public bool IsAllowedToCrawl(Uri url, CrawlContext context)
     {

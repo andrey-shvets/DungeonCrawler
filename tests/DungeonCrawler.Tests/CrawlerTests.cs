@@ -357,7 +357,7 @@ public sealed class CrawlerTests
                 ? CompletionResult.Complete("Broken page")
                 : CompletionResult.NotComplete);
         using var crawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(CreateUrlFilter(server.BaseUrl))
+            .WithUrlFilter(CreateUrlFilter(server.BaseUrl, new UrlNormalizer()))
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(completionCheck)
@@ -368,6 +368,46 @@ public sealed class CrawlerTests
 
         await Assert.That(crawledPages.Select(page => page.Url)).Contains(brokenUrl.AbsoluteUri);
         await Assert.That(crawledPages.Select(page => page.Url)).DoesNotContain(server.Url("/after").AbsoluteUri);
+    }
+
+    [Test]
+    public async Task Build_UrlFilterWithoutVisitedUrlFilter_ThrowsArgumentException()
+    {
+        var builder = CrawlerBuilder.Configure()
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().Build())
+            .WithUrlNormalizer(new UrlNormalizer())
+            .WithLinkExtractor(new RegexLinkExtractor())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().Build())
+            .WithProgressHandler(ProgressHandler);
+
+        await Assert.That(builder.Build).ThrowsExactly<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Build_VisitedUrlFilterAsTheUrlFilter_CreatesCrawler()
+    {
+        using var crawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(new VisitedUrlFilter(new UrlNormalizer()))
+            .WithUrlNormalizer(new UrlNormalizer())
+            .WithLinkExtractor(new RegexLinkExtractor())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().Build())
+            .WithProgressHandler(ProgressHandler)
+            .Build();
+
+        await Assert.That(crawler).IsNotNull();
+    }
+
+    [Test]
+    public async Task CrawlAsync_StartUrlRejectedByFilter_ReturnsNoPagesAndRequestsNothing()
+    {
+        await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", "<p>Home</p>"));
+        using var crawler = CreateCrawler(new Uri("https://carlme.example.com/"));
+
+        var crawledPages = await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        await Assert.That(crawledPages).IsEmpty();
+        await Assert.That(server.RequestedPaths).IsEmpty();
+        ProgressHandler.Received(1).OnCrawlFinished(Arg.Any<CrawlContext>(), Crawler.StartUrlNotAllowedReason);
     }
 
     [Test]
@@ -625,13 +665,13 @@ public sealed class CrawlerTests
     /// <returns>The created crawler.</returns>
     private Crawler CreateCrawler(Uri allowedUrl, IUrlNormalizer urlNormalizer, int maxPages = DefaultMaxPages) =>
         CrawlerBuilder.Configure()
-            .WithUrlFilter(CreateUrlFilter(allowedUrl))
+            .WithUrlFilter(CreateUrlFilter(allowedUrl, urlNormalizer))
             .WithUrlNormalizer(urlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(maxPages).Build())
             .WithProgressHandler(ProgressHandler)
             .Build();
 
-    private static IUrlFilter CreateUrlFilter(Uri allowedUrl) =>
-        UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(allowedUrl.Authority).Build();
+    private static IUrlFilter CreateUrlFilter(Uri allowedUrl, IUrlNormalizer urlNormalizer) =>
+        UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(allowedUrl.Authority).WithVisitedUrlFilter(urlNormalizer).Build();
 }

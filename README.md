@@ -16,6 +16,7 @@ The crawler meets these requirements:
 Behaviour chosen deliberately, with its cost:
 
 - **Scope.** A link is followed only when its host and port match the start URL; the host comparison is case-insensitive, and `www.` makes a different host. The scheme does not matter. With `https://books.toscrape.com/` as the start URL, `http://books.toscrape.com/a` and `https://books.toscrape.com:443/a` are followed (443 is the default https port); `https://books.toscrape.com:8443/a` and `https://www.books.toscrape.com/a` are not.
+- **No host limit without a whitelist.** With no allowed hosts configured, the crawl follows links to any host. Chosen so that a crawl does not need a host list every time; a production version should ask the user to confirm a crawl without host limits.
 - **http and https are different URLs.** A page reachable through both schemes is fetched and listed once per scheme. Chosen for simplicity.
 - **Conservative URL normalization.** The fragment is dropped, the scheme and host are lowercased, the default port is removed and percent-encoding hex digits are uppercased. The path case, a trailing slash and the query are kept, so variants such as `/a` and `/a/` are fetched as different pages.
 - **Links.** Only `<a href>` links are extracted; links with schemes other than http(s) (`mailto:`, `tel:`, `javascript:`, …) are skipped; `<base href>` is ignored. The listed links of a page include external links; they are normalized, in no defined order.

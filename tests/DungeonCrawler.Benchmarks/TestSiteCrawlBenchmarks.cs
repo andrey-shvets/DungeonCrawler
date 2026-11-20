@@ -1,10 +1,8 @@
 ﻿using BenchmarkDotNet.Attributes;
-using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
 using DungeonCrawler.ProgressHandlers;
-using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.TestCore.Sites;
 using DungeonCrawler.Utils;
@@ -41,7 +39,7 @@ public class TestSiteCrawlBenchmarks
 
         // Progress lines are discarded, so that writing to the console does not affect the measurement.
         DefaultCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
@@ -49,7 +47,7 @@ public class TestSiteCrawlBenchmarks
             .Build();
 
         CachingUrlNormalizerCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
@@ -57,7 +55,7 @@ public class TestSiteCrawlBenchmarks
             .Build();
 
         ScanningLinkExtractorCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(ScanningLinkExtractor)
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
@@ -65,7 +63,7 @@ public class TestSiteCrawlBenchmarks
             .Build();
 
         OptimizedCrawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(Server.BaseUrl.Authority).Build())
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(ScanningLinkExtractor)
             .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())

@@ -1,4 +1,4 @@
-using DungeonCrawler.Models;
+﻿using DungeonCrawler.Models;
 
 namespace DungeonCrawler.Filters;
 

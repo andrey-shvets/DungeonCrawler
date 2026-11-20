@@ -13,7 +13,7 @@ internal static class Program
             return 1;
         }
 
-        using var crawler = CrawlerBuilder.BuildDefault();
+        using var crawler = CrawlerBuilder.BuildDefault(allowedHosts: [startUrl.Authority]);
 
         var results = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 

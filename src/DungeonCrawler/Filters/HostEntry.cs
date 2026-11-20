@@ -1,8 +1,10 @@
-namespace DungeonCrawler.Filters;
+﻿namespace DungeonCrawler.Filters;
 
 /// <summary>
 /// A host with an optional port, as given in a host whitelist or blacklist.
 /// </summary>
+/// <param name="Host">The host.</param>
+/// <param name="Port">The port, or <see langword="null"/> when the entry has none.</param>
 internal sealed record HostEntry(string Host, int? Port)
 {
     /// <summary>
@@ -15,9 +17,7 @@ internal sealed record HostEntry(string Host, int? Port)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entry);
 
-        if (!Uri.TryCreate($"http://{entry}", UriKind.Absolute, out var uri) || uri.Authority.Length == 0 || uri.PathAndQuery != "/" || uri.UserInfo.Length > 0
-            || !string.Equals($"http://{entry}/", uri.GetLeftPart(UriPartial.Path), StringComparison.OrdinalIgnoreCase)
-            && !string.Equals($"http://{entry}/", $"http://{uri.Host}:{uri.Port}/", StringComparison.OrdinalIgnoreCase))
+        if (entry.IndexOfAny(['/', '?', '#', '@']) >= 0 || !Uri.TryCreate($"http://{entry}", UriKind.Absolute, out var uri))
             throw new ArgumentException($"'{entry}' is not a host with an optional port.", nameof(entry));
 
         var hasPort = entry.EndsWith($":{uri.Port}", StringComparison.Ordinal);

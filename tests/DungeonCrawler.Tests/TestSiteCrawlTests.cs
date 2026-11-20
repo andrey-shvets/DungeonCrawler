@@ -1,9 +1,7 @@
-﻿using DungeonCrawler.Filters;
-using DungeonCrawler.Models;
+﻿using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
 using DungeonCrawler.ProgressHandlers;
-using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
 using DungeonCrawler.TestCore.Sites;
 using DungeonCrawler.Utils;
@@ -19,35 +17,29 @@ public sealed class TestSiteCrawlTests
 {
     private static IProgressHandler MockProgressHandler { get; } = Substitute.For<IProgressHandler>();
 
-    public static IEnumerable<Crawler> CrawlerSource()
+    public static IEnumerable<Func<(IUrlNormalizer UrlNormalizer, ILinkExtractor LinkExtractor)>> ComponentSource()
     {
-        yield return CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
-            .WithUrlNormalizer(new UrlNormalizer())
-            .WithLinkExtractor(new RegexLinkExtractor())
-            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
-            .WithProgressHandler(MockProgressHandler)
-            .Build();
-
-        yield return CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
-            .WithUrlNormalizer(new CachingUrlNormalizer())
-            .WithLinkExtractor(new ScanningLinkExtractor())
-            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
-            .WithProgressHandler(MockProgressHandler)
-            .Build();
+        yield return () => (new UrlNormalizer(), new RegexLinkExtractor());
+        yield return () => (new CachingUrlNormalizer(), new ScanningLinkExtractor());
     }
 
     [Before(Test)]
     public void ResetMockProgressHandler() => MockProgressHandler.ClearReceivedCalls();
 
     [Test]
-    [MethodDataSource(nameof(CrawlerSource))]
-    public async Task CrawlAsync_GeneratedTestSite_ReturnsEveryPageOnceAndReportsEveryBrokenLink(Crawler crawler)
+    [MethodDataSource(nameof(ComponentSource))]
+    public async Task CrawlAsync_GeneratedTestSite_ReturnsEveryPageOnceAndReportsEveryBrokenLink(IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor)
     {
         TestSite? site = null;
         await using var server = await TestWebServer.StartAsync(app => app.MapTestSite(() => site!));
         site = TestSiteGenerator.Generate(server.BaseUrl);
+        using var crawler = CrawlerBuilder.Configure()
+            .WithUrlFilter(UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(server.BaseUrl.Authority).Build())
+            .WithUrlNormalizer(urlNormalizer)
+            .WithLinkExtractor(linkExtractor)
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
+            .WithProgressHandler(MockProgressHandler)
+            .Build();
 
         var crawledPages = await crawler.CrawlAsync(server.BaseUrl, CancellationToken.None);
 

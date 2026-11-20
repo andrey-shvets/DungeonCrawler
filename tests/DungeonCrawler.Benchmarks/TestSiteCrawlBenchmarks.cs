@@ -44,7 +44,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
-            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
@@ -52,7 +52,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
-            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
@@ -60,7 +60,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(ScanningLinkExtractor)
-            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 
@@ -68,7 +68,7 @@ public class TestSiteCrawlBenchmarks
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(CachingUrlNormalizer)
             .WithLinkExtractor(ScanningLinkExtractor)
-            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(new ConsoleProgressHandler(TextWriter.Null))
             .Build();
 

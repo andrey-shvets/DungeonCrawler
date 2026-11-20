@@ -1,4 +1,4 @@
-namespace DungeonCrawler.Models;
+﻿namespace DungeonCrawler.Models;
 
 /// <summary>
 /// A fetched page.

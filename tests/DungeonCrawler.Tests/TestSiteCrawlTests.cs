@@ -25,7 +25,7 @@ public sealed class TestSiteCrawlTests
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
-            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(MockProgressHandler)
             .Build();
 
@@ -33,7 +33,7 @@ public sealed class TestSiteCrawlTests
             .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new CachingUrlNormalizer())
             .WithLinkExtractor(new ScanningLinkExtractor())
-            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(1000).Build())
             .WithProgressHandler(MockProgressHandler)
             .Build();
     }
@@ -57,10 +57,10 @@ public sealed class TestSiteCrawlTests
         await Assert.That(crawledPages.Select(page => page.Url).Distinct().Count()).IsEqualTo(521);
         await Assert.That(crawledPages.Count(page => page.Links.Count > 0)).IsEqualTo(501);
         await Assert.That(crawledPages.Count(page => page.Links.Count == 0)).IsEqualTo(20);
-        MockProgressHandler.ReceivedWithAnyArgs(521).Handle(default!, default!);
-        MockProgressHandler.Received(10).Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        MockProgressHandler.ReceivedWithAnyArgs(521).OnPageFetched(default!, default!);
+        MockProgressHandler.Received(10).OnPageFetched(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
 
         for (var index = 0; index < 10; index++)
-            MockProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == server.Url($"/broken/{index}") && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
+            MockProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == server.Url($"/broken/{index}") && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 }

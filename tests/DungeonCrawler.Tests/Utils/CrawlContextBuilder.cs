@@ -25,6 +25,8 @@ public sealed class CrawlContextBuilder
 
     private List<CrawlResult> CrawledPages { get; } = [];
 
+    private TimeSpan Elapsed { get; set; }
+
     public static CrawlContextBuilder Configure() => new CrawlContextBuilder();
 
     /// <summary>
@@ -37,6 +39,19 @@ public sealed class CrawlContextBuilder
     {
         ArgumentNullException.ThrowIfNull(startUrl);
         StartUrl = startUrl;
+
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the start timestamp so that the context reports at least the given elapsed time.
+    /// </summary>
+    /// <param name="elapsed">The time elapsed since the start of the crawl; must not be negative.</param>
+    /// <returns>This builder.</returns>
+    public CrawlContextBuilder WithElapsed(TimeSpan elapsed)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
+        Elapsed = elapsed;
 
         return this;
     }
@@ -99,5 +114,5 @@ public sealed class CrawlContextBuilder
             [.. CrawledPages],
             [],
             new ConcurrentDictionary<string, byte>(StringComparer.Ordinal),
-            Stopwatch.GetTimestamp());
+            Stopwatch.GetTimestamp() - (long)(Elapsed.TotalSeconds * Stopwatch.Frequency));
 }

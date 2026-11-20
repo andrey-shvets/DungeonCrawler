@@ -7,6 +7,7 @@ using DungeonCrawler.PageParsers;
 using DungeonCrawler.ProgressHandlers;
 using DungeonCrawler.StopConditions;
 using DungeonCrawler.TestCore;
+using DungeonCrawler.Tests.Utils;
 using DungeonCrawler.Utils;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,13 +17,15 @@ namespace DungeonCrawler.Tests;
 
 public sealed class CrawlerTests
 {
+    private const int DefaultMaxPages = 1000;
+
     private IProgressHandler ProgressHandler { get; } = Substitute.For<IProgressHandler>();
 
     [Test]
     public async Task CrawlAsync_StartPageWithoutLinks_ReturnsOnlyStartPage()
     {
         await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", "<p>No links</p>"));
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -41,7 +44,7 @@ public sealed class CrawlerTests
 
             return Results.Content("<p>No links</p>", "text/html");
         }));
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -58,7 +61,7 @@ public sealed class CrawlerTests
             app.MapHtml("/a", """<a href="/b">B</a>""");
             app.MapHtml("/b", "<p>End</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -75,7 +78,7 @@ public sealed class CrawlerTests
             app.MapHtml("/a", """<a href="/b">B</a>""");
             app.MapHtml("/b", """<a href="/a">A</a>""");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/a");
 
         await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -87,7 +90,7 @@ public sealed class CrawlerTests
     public async Task CrawlAsync_PageLinkingToItself_RequestsPageOnce()
     {
         await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", """<a href="/">Home</a>"""));
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -107,7 +110,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", $"""<a href="/a">A</a><a href="{otherFormOfA}">A again</a>""");
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -123,7 +126,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/a">a</a><a href="/A">A</a>""");
             app.MapHtml("/a", "<p>a</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -137,7 +140,7 @@ public sealed class CrawlerTests
         await using var external = await TestWebServer.StartAsync(app => app.MapHtml("/x", "<p>External</p>"));
         var externalUrl = external.Url("/x");
         await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", $"""<a href="{externalUrl}">External</a>"""));
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -156,7 +159,7 @@ public sealed class CrawlerTests
             app.MapHtml("/b", """<a href="/c">C</a>""");
             app.MapHtml("/c", "<p>C</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -172,7 +175,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/a">A</a><a href="/a#top">A top</a><a href="/a">A again</a>""");
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -184,7 +187,7 @@ public sealed class CrawlerTests
     public async Task CrawlAsync_RelativeLinks_ListsAbsoluteUrls()
     {
         await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/dir/page", """<a href="b">B</a><a href="../c">C</a>"""));
-        using var crawler = CreateCrawler(maxPages: 1);
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 1);
         var startUrl = server.Url("/dir/page");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -203,7 +206,7 @@ public sealed class CrawlerTests
             app.MapHtml("/4", """<a href="/5">5</a>""");
             app.MapHtml("/5", "<p>End</p>");
         });
-        using var crawler = CreateCrawler(maxPages: 3);
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 3);
         var startUrl = server.Url("/1");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -219,7 +222,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/a">A</a>""");
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler(maxPages: 1);
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 1);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -235,7 +238,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/a">A</a>""");
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler(maxPages: 10);
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 10);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -253,21 +256,21 @@ public sealed class CrawlerTests
             app.MapContent("/", """<a href="/a">A</a>""", contentType);
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
-        ProgressHandler.DidNotReceive().Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        ProgressHandler.DidNotReceive().OnPageFetched(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
     }
 
     [Test]
     public async Task CrawlAsync_HtmlContentTypeWithCharset_ReturnsPageLinks()
     {
         await using var server = await TestWebServer.StartAsync(app => app.MapContent("/", """<a href="/a">A</a>""", "text/html; charset=utf-8"));
-        using var crawler = CreateCrawler(maxPages: 1);
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 1);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -284,7 +287,7 @@ public sealed class CrawlerTests
             app.MapContentWithRawContentType("/unreadable", """<a href="/a">A</a>""", "text/html; charset=unsupported");
             app.MapHtml("/ok", "<p>OK</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
         var unreadableUrl = server.Url("/unreadable");
 
@@ -293,7 +296,7 @@ public sealed class CrawlerTests
         string[] expectedUrls = [server.Url("/").AbsoluteUri, unreadableUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
         await Assert.That(crawledPages.Single(page => page.Url == unreadableUrl.AbsoluteUri).Links).IsEmpty();
-        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == unreadableUrl && page.Error is InvalidOperationException), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == unreadableUrl && page.Error is InvalidOperationException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -304,14 +307,14 @@ public sealed class CrawlerTests
             app.MapContentWithoutContentType("/", """<a href="/a">A</a>""");
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
-        ProgressHandler.DidNotReceive().Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        ProgressHandler.DidNotReceive().OnPageFetched(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -325,7 +328,7 @@ public sealed class CrawlerTests
             app.MapStatusCode("/broken", statusCode);
             app.MapHtml("/ok", "<p>OK</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
         var brokenUrl = server.Url("/broken");
 
@@ -334,7 +337,7 @@ public sealed class CrawlerTests
         string[] expectedUrls = [server.Url("/").AbsoluteUri, brokenUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
         await Assert.That(crawledPages.Single(page => page.Url == brokenUrl.AbsoluteUri).Links).IsEmpty();
-        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == brokenUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == brokenUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -349,10 +352,12 @@ public sealed class CrawlerTests
         });
         var brokenUrl = server.Url("/broken");
         var completionCheck = Substitute.For<ICompletionCheck>();
-        completionCheck.IsComplete(Arg.Any<CrawlContext>())
-            .Returns(call => call.Arg<CrawlContext>().Errors.Any(error => error.Url == brokenUrl && error.Exception is HttpRequestException));
+        completionCheck.CheckCompletion(Arg.Any<CrawlContext>())
+            .Returns(call => call.Arg<CrawlContext>().Errors.Any(error => error.Url == brokenUrl && error.Exception is HttpRequestException)
+                ? CompletionResult.Complete("Broken page")
+                : CompletionResult.NotComplete);
         using var crawler = CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
+            .WithUrlFilter(CreateUrlFilter(server.BaseUrl))
             .WithUrlNormalizer(new UrlNormalizer())
             .WithLinkExtractor(new RegexLinkExtractor())
             .WithCompletionCheck(completionCheck)
@@ -369,13 +374,13 @@ public sealed class CrawlerTests
     public async Task CrawlAsync_StartUrlWithoutServer_ReturnsStartPageWithoutLinksAndReportsError()
     {
         var startUrl = new Uri($"http://127.0.0.1:{GetUnusedPort()}/");
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(startUrl);
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([startUrl.AbsoluteUri]);
         await Assert.That(crawledPages[0].Links).IsEmpty();
-        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == startUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == startUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -388,7 +393,7 @@ public sealed class CrawlerTests
             app.MapDelayedHtml("/slow", delay, """<a href="/a">A</a>""");
             app.MapHtml("/ok", "<p>OK</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
         var slowUrl = server.Url("/slow");
 
@@ -397,7 +402,7 @@ public sealed class CrawlerTests
         string[] expectedUrls = [server.Url("/").AbsoluteUri, slowUrl.AbsoluteUri, server.Url("/ok").AbsoluteUri];
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo(expectedUrls);
         await Assert.That(crawledPages.Single(page => page.Url == slowUrl.AbsoluteUri).Links).IsEmpty();
-        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == slowUrl && page.Error is TaskCanceledException), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == slowUrl && page.Error is TaskCanceledException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -410,7 +415,7 @@ public sealed class CrawlerTests
             app.MapHtml("/new/", """<a href="b">B</a>""");
             app.MapHtml("/new/b", "<p>B</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -430,7 +435,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/away">Away</a>""");
             app.MapRedirect("/away", externalUrl.AbsoluteUri);
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -444,7 +449,7 @@ public sealed class CrawlerTests
         await using var external = await TestWebServer.StartAsync(app => app.MapHtml("/", "<p>External</p>"));
         var externalUrl = external.Url("/");
         await using var server = await TestWebServer.StartAsync(app => app.MapRedirect("/", externalUrl.AbsoluteUri));
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -460,7 +465,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/old">Old</a>""");
             app.MapRedirect("/old", "/");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -477,15 +482,15 @@ public sealed class CrawlerTests
             app.MapRedirect("/old", "/missing");
             app.MapStatusCode("/missing", 404);
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
         var missingUrl = server.Url("/missing");
 
         var crawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
 
         await Assert.That(crawledPages.Select(page => page.Url)).IsEquivalentTo([server.Url("/").AbsoluteUri, missingUrl.AbsoluteUri]);
-        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
-        ProgressHandler.Received(1).Handle(Arg.Is<FetchedPage>(page => page.FinalUrl == missingUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        ProgressHandler.Received(1).OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == missingUrl && page.Error is HttpRequestException), Arg.Any<CrawlContext>());
     }
 
     [Test]
@@ -496,7 +501,7 @@ public sealed class CrawlerTests
             app.MapHtml("/", """<a href="/a">A</a>""");
             app.MapHtml("/a", "<p>A</p>");
         });
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
 
         var firstCrawledPages = await crawler.CrawlAsync(startUrl, CancellationToken.None);
@@ -511,20 +516,68 @@ public sealed class CrawlerTests
     public async Task CrawlAsync_CancelledToken_ThrowsOperationCanceledException()
     {
         await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", "<p>Home</p>"));
-        using var crawler = CreateCrawler();
+        using var crawler = CreateCrawler(server.BaseUrl);
         var startUrl = server.Url("/");
         using var cancellationTokenSource = new CancellationTokenSource();
         await cancellationTokenSource.CancelAsync();
 
         await Assert.That(async () => { await crawler.CrawlAsync(startUrl, cancellationTokenSource.Token); }).Throws<OperationCanceledException>();
-        ProgressHandler.DidNotReceive().Handle(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        ProgressHandler.DidNotReceive().OnPageFetched(Arg.Is<FetchedPage>(page => page.Error != null), Arg.Any<CrawlContext>());
+        ProgressHandler.DidNotReceiveWithAnyArgs().OnCrawlFinished(default!, default!);
+    }
+
+    [Test]
+    public async Task CrawlAsync_SinglePage_NotifiesStartPageAndFinishInOrder()
+    {
+        await using var server = await TestWebServer.StartAsync(app => app.MapHtml("/", "<p>No links</p>"));
+        using var crawler = CreateCrawler(server.BaseUrl);
+        var startUrl = server.Url("/");
+
+        await crawler.CrawlAsync(startUrl, CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            ProgressHandler.OnCrawlStarted(Arg.Is<CrawlContext>(context => context.StartUrl == startUrl));
+            ProgressHandler.OnPageFetched(Arg.Is<FetchedPage>(page => page.FinalUrl == startUrl), Arg.Any<CrawlContext>());
+            ProgressHandler.OnCrawlFinished(Arg.Any<CrawlContext>(), Arg.Any<string>());
+        });
+    }
+
+    [Test]
+    public async Task CrawlAsync_EveryReachablePageCrawled_FinishesWithAllPagesCrawledReason()
+    {
+        await using var server = await TestWebServer.StartAsync(app =>
+        {
+            app.MapHtml("/", """<a href="/a">A</a>""");
+            app.MapHtml("/a", "<p>A</p>");
+        });
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 10);
+
+        await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        ProgressHandler.Received(1).OnCrawlFinished(Arg.Is<CrawlContext>(context => context.CrawledPages.Count == 2), Crawler.AllPagesCrawledReason);
+    }
+
+    [Test]
+    public async Task CrawlAsync_CompletionConditionMet_FinishesWithItsDescription()
+    {
+        await using var server = await TestWebServer.StartAsync(app =>
+        {
+            app.MapHtml("/", """<a href="/a">A</a>""");
+            app.MapHtml("/a", "<p>A</p>");
+        });
+        using var crawler = CreateCrawler(server.BaseUrl, maxPages: 1);
+
+        await crawler.CrawlAsync(server.Url("/"), CancellationToken.None);
+
+        ProgressHandler.Received(1).OnCrawlFinished(Arg.Any<CrawlContext>(), "Page limit reached: 1 pages");
     }
 
     [Test]
     public async Task CrawlAsync_NullStartUrl_ThrowsArgumentNullException()
     {
         var urlNormalizer = Substitute.For<IUrlNormalizer>();
-        using var crawler = CreateCrawler(urlNormalizer);
+        using var crawler = CreateCrawler(CrawlContextBuilder.DefaultStartUrl, urlNormalizer);
 
         await Assert.That(async () => { await crawler.CrawlAsync(null!, CancellationToken.None); }).ThrowsExactly<ArgumentNullException>();
     }
@@ -533,7 +586,7 @@ public sealed class CrawlerTests
     public async Task CrawlAsync_RelativeStartUrl_ThrowsArgumentException()
     {
         var urlNormalizer = Substitute.For<IUrlNormalizer>();
-        using var crawler = CreateCrawler(urlNormalizer);
+        using var crawler = CreateCrawler(CrawlContextBuilder.DefaultStartUrl, urlNormalizer);
         var startUrl = new Uri("/", UriKind.Relative);
 
         await Assert.That(async () => { await crawler.CrawlAsync(startUrl, CancellationToken.None); }).ThrowsExactly<ArgumentException>();
@@ -555,23 +608,30 @@ public sealed class CrawlerTests
 
     /// <summary>
     /// Creates a crawler with the standard components, the given page limit and the substitute <see cref="ProgressHandler"/>.
+    /// The URL filter allows http and https URLs on the host and port of <paramref name="allowedUrl"/>.
     /// </summary>
+    /// <param name="allowedUrl">A URL on the host and port to crawl.</param>
     /// <param name="maxPages">The number of crawled pages after which the crawl is complete.</param>
     /// <returns>The created crawler.</returns>
-    private Crawler CreateCrawler(int maxPages = MaxPagesCompletionCheck.DefaultMaxPages) => CreateCrawler(new UrlNormalizer(), maxPages);
+    private Crawler CreateCrawler(Uri allowedUrl, int maxPages = DefaultMaxPages) => CreateCrawler(allowedUrl, new UrlNormalizer(), maxPages);
 
     /// <summary>
     /// Creates a crawler with the given normalizer, the standard other components, the given page limit and the substitute <see cref="ProgressHandler"/>.
+    /// The URL filter allows http and https URLs on the host and port of <paramref name="allowedUrl"/>.
     /// </summary>
+    /// <param name="allowedUrl">A URL on the host and port to crawl.</param>
     /// <param name="urlNormalizer">The URL normalizer.</param>
     /// <param name="maxPages">The number of crawled pages after which the crawl is complete.</param>
     /// <returns>The created crawler.</returns>
-    private Crawler CreateCrawler(IUrlNormalizer urlNormalizer, int maxPages = MaxPagesCompletionCheck.DefaultMaxPages) =>
+    private Crawler CreateCrawler(Uri allowedUrl, IUrlNormalizer urlNormalizer, int maxPages = DefaultMaxPages) =>
         CrawlerBuilder.Configure()
-            .WithUrlFilter(new ScopeFilter())
+            .WithUrlFilter(CreateUrlFilter(allowedUrl))
             .WithUrlNormalizer(urlNormalizer)
             .WithLinkExtractor(new RegexLinkExtractor())
-            .WithCompletionCheck(new MaxPagesCompletionCheck(maxPages))
+            .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterPages(maxPages).Build())
             .WithProgressHandler(ProgressHandler)
             .Build();
+
+    private static IUrlFilter CreateUrlFilter(Uri allowedUrl) =>
+        UrlFilterBuilder.Configure().AllowHttpOnly().AllowHosts(allowedUrl.Authority).Build();
 }

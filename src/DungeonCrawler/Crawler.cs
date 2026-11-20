@@ -40,6 +40,11 @@ public sealed class Crawler : IDisposable
     /// </summary>
     public static int MaxDegreeOfParallelism { get; } = Environment.ProcessorCount;
 
+    /// <summary>
+    /// Gets the reason passed to <see cref="IProgressHandler.OnCrawlFinished"/> when no completion condition was met.
+    /// </summary>
+    public static string AllPagesCrawledReason { get; } = "All reachable pages crawled";
+
     private HttpClient HttpClient { get; }
     private IUrlFilter UrlFilter { get; }
     private IUrlNormalizer UrlNormalizer { get; }
@@ -60,6 +65,7 @@ public sealed class Crawler : IDisposable
         var context = new CrawlContext(startUrl, crawledPages, errors, visitedUrls, Stopwatch.GetTimestamp());
 
         visitedUrls.TryAdd(UrlNormalizer.Normalize(startUrl), 0);
+        ProgressHandler.OnCrawlStarted(context);
 
         // Unbounded, because every worker also writes: with a full bounded channel all workers could wait on a write and none would read.
         var channel = Channel.CreateUnbounded<Uri>();
@@ -67,6 +73,7 @@ public sealed class Crawler : IDisposable
         // Counts URLs until their page is fully processed, not only while they wait in the channel: an empty channel does not
         // end the crawl while a page in progress can still add links. Decremented in finally, so an exception cannot leave it above zero.
         var pendingUrls = 1;
+        string? completionReason = null;
         channel.Writer.TryWrite(startUrl);
 
         var options = new ParallelOptions { MaxDegreeOfParallelism = MaxDegreeOfParallelism, CancellationToken = cancellationToken };
@@ -103,10 +110,15 @@ public sealed class Crawler : IDisposable
                 }
 
                 crawledPages.Enqueue(new CrawlResult(UrlNormalizer.Normalize(page.FinalUrl), links));
-                ProgressHandler.Handle(page, context);
+                ProgressHandler.OnPageFetched(page, context);
 
-                if (CompletionCheck.IsComplete(context))
+                var completion = CompletionCheck.CheckCompletion(context);
+
+                if (completion.IsComplete)
+                {
+                    Interlocked.CompareExchange(ref completionReason, completion.Description, null);
                     channel.Writer.TryComplete();
+                }
             }
             finally
             {
@@ -114,6 +126,8 @@ public sealed class Crawler : IDisposable
                     channel.Writer.TryComplete();
             }
         });
+
+        ProgressHandler.OnCrawlFinished(context, completionReason ?? AllPagesCrawledReason);
 
         return [.. crawledPages];
     }

@@ -13,53 +13,53 @@ public sealed class ConsoleProgressHandlerTests
     }
 
     [Test]
-    public async Task Handle_LoadedPage_WritesLineWithUrlAndLinkCount()
+    public async Task OnPageFetched_LoadedPage_WritesLineWithUrlAndLinkCount()
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
         var page = new FetchedPage(new Uri("https://carlme.example.com/a"), [new Uri("https://carlme.example.com/b"), new Uri("https://carlme.example.com/c")]);
 
-        handler.Handle(page, CrawlContextBuilder.BuildDefault());
+        handler.OnPageFetched(page, CrawlContextBuilder.BuildDefault());
 
         await Assert.That(ReadLines(writer)).IsEquivalentTo(["https://carlme.example.com/a: 2 links"]);
     }
 
     [Test]
-    public async Task Handle_FailedPage_WritesLineWithUrlExceptionTypeAndMessage()
+    public async Task OnPageFetched_FailedPage_WritesLineWithUrlExceptionTypeAndMessage()
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
         var exception = new HttpRequestException("Response status code does not indicate success: 404 (Not Found).");
         var page = new FetchedPage(new Uri("https://carlme.example.com/a"), [], exception);
 
-        handler.Handle(page, CrawlContextBuilder.BuildDefault());
+        handler.OnPageFetched(page, CrawlContextBuilder.BuildDefault());
 
         await Assert.That(ReadLines(writer)).IsEquivalentTo(["https://carlme.example.com/a: HttpRequestException: Response status code does not indicate success: 404 (Not Found)."]);
     }
 
     [Test]
     [MethodDataSource(nameof(ExceptionTypeCases))]
-    public async Task Handle_DifferentExceptionTypes_WritesExceptionTypeName(Exception exception, string expectedTypeName)
+    public async Task OnPageFetched_DifferentExceptionTypes_WritesExceptionTypeName(Exception exception, string expectedTypeName)
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
         var page = new FetchedPage(new Uri("https://carlme.example.com/a"), [], exception);
 
-        handler.Handle(page, CrawlContextBuilder.BuildDefault());
+        handler.OnPageFetched(page, CrawlContextBuilder.BuildDefault());
 
         await Assert.That(ReadLines(writer)).IsEquivalentTo([$"https://carlme.example.com/a: {expectedTypeName}: Request failed"]);
     }
 
     [Test]
-    public async Task Handle_SeveralPages_WritesOneLinePerPage()
+    public async Task OnPageFetched_SeveralPages_WritesOneLinePerPage()
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
         var context = CrawlContextBuilder.BuildDefault();
 
-        handler.Handle(new FetchedPage(new Uri("https://carlme.example.com/a"), []), context);
-        handler.Handle(new FetchedPage(new Uri("https://carlme.example.com/b"), [], new HttpRequestException("Request failed")), context);
-        handler.Handle(new FetchedPage(new Uri("https://example.org/c"), [new Uri("https://example.org/d")]), context);
+        handler.OnPageFetched(new FetchedPage(new Uri("https://carlme.example.com/a"), []), context);
+        handler.OnPageFetched(new FetchedPage(new Uri("https://carlme.example.com/b"), [], new HttpRequestException("Request failed")), context);
+        handler.OnPageFetched(new FetchedPage(new Uri("https://example.org/c"), [new Uri("https://example.org/d")]), context);
 
         string[] expectedLines =
         [
@@ -71,14 +71,14 @@ public sealed class ConsoleProgressHandlerTests
     }
 
     [Test]
-    public async Task Handle_ConcurrentCalls_WritesEveryLineComplete()
+    public async Task OnPageFetched_ConcurrentCalls_WritesEveryLineComplete()
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
         var context = CrawlContextBuilder.BuildDefault();
         var pages = Enumerable.Range(1, 10).Select(number => new FetchedPage(new Uri($"https://carlme.example.com/{number}"), [])).ToList();
 
-        await Task.WhenAll(pages.Select(page => Task.Run(() => handler.Handle(page, context))));
+        await Task.WhenAll(pages.Select(page => Task.Run(() => handler.OnPageFetched(page, context))));
 
         var expectedLines = Enumerable.Range(1, 10).Select(number => $"https://carlme.example.com/{number}: 0 links");
         await Assert.That(ReadLines(writer)).IsEquivalentTo(expectedLines);
@@ -91,22 +91,76 @@ public sealed class ConsoleProgressHandlerTests
     }
 
     [Test]
-    public async Task Handle_NullPage_ThrowsArgumentNullException()
+    public async Task OnPageFetched_NullPage_ThrowsArgumentNullException()
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
 
-        await Assert.That(() => handler.Handle(null!, CrawlContextBuilder.BuildDefault())).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(() => handler.OnPageFetched(null!, CrawlContextBuilder.BuildDefault())).ThrowsExactly<ArgumentNullException>();
     }
 
     [Test]
-    public async Task Handle_NullContext_ThrowsArgumentNullException()
+    public async Task OnPageFetched_NullContext_ThrowsArgumentNullException()
     {
         using var writer = new StringWriter();
         var handler = new ConsoleProgressHandler(writer);
         var page = new FetchedPage(new Uri("https://carlme.example.com/a"), []);
 
-        await Assert.That(() => handler.Handle(page, null!)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(() => handler.OnPageFetched(page, null!)).ThrowsExactly<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task OnCrawlStarted_AnyContext_WritesLineWithStartUrl()
+    {
+        using var writer = new StringWriter();
+        var handler = new ConsoleProgressHandler(writer);
+
+        handler.OnCrawlStarted(CrawlContextBuilder.BuildDefault());
+
+        await Assert.That(ReadLines(writer)).IsEquivalentTo([$"Crawl started: {CrawlContextBuilder.DefaultStartUrl}"]);
+    }
+
+    [Test]
+    public async Task OnCrawlFinished_AnyContext_WritesLineWithReasonPageCountErrorCountAndElapsedTime()
+    {
+        using var writer = new StringWriter();
+        var handler = new ConsoleProgressHandler(writer);
+        var context = CrawlContextBuilder.Configure()
+            .WithStartUrl(CrawlContextBuilder.DefaultStartUrl)
+            .WithRandomCrawledPages(3)
+            .WithElapsed(TimeSpan.FromHours(2))
+            .Build();
+
+        handler.OnCrawlFinished(context, "Page limit reached: 3 pages");
+
+        await Assert.That(ReadLines(writer).Single()).StartsWith("Crawl finished: Page limit reached: 3 pages; 3 pages, 0 errors, 02:00:");
+    }
+
+    [Test]
+    public async Task OnCrawlStarted_NullContext_ThrowsArgumentNullException()
+    {
+        using var writer = new StringWriter();
+        var handler = new ConsoleProgressHandler(writer);
+
+        await Assert.That(() => handler.OnCrawlStarted(null!)).ThrowsExactly<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task OnCrawlFinished_NullContext_ThrowsArgumentNullException()
+    {
+        using var writer = new StringWriter();
+        var handler = new ConsoleProgressHandler(writer);
+
+        await Assert.That(() => handler.OnCrawlFinished(null!, "Done")).ThrowsExactly<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task OnCrawlFinished_NullReason_ThrowsArgumentNullException()
+    {
+        using var writer = new StringWriter();
+        var handler = new ConsoleProgressHandler(writer);
+
+        await Assert.That(() => handler.OnCrawlFinished(CrawlContextBuilder.BuildDefault(), null!)).ThrowsExactly<ArgumentNullException>();
     }
 
     private static string[] ReadLines(StringWriter writer) =>

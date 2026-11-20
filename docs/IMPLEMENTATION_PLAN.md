@@ -389,3 +389,47 @@ Found in the session start check; not yet discussed:
 - Test helpers added: `TestSite`, `TestSiteResponse`, `TestSiteGenerator` (`DungeonCrawler.TestCore.Sites`), `MapTestSite`, `MapContentWithRawContentType`.
 - Default components (`BuildDefault()`, used by the console host): `ScopeFilter`, `UrlNormalizer`, `RegexLinkExtractor`, `MaxPagesCompletionCheck`, `ConsoleErrorHandler`. `CachingUrlNormalizer` and `ScanningLinkExtractor` are alternatives configured through `CrawlerBuilder`.
 - Final state: build clean (0 warnings), 307 tests: 303 passed, 4 skipped, 0 failed.
+
+---
+
+## Phase 5 — Parallel Crawler
+
+**Status: in progress.**
+
+### Scope (stated by the user)
+
+- `Crawler` crawls in parallel.
+- `SequentialCrawler`: a copy of the Phase 4 `Crawler` (created by the user), used as the baseline in the benchmarks.
+- Existing component classes are not changed. Components that need thread safety, or can be improved by running in parallel, get new classes.
+- Some components may need an external, shared, thread-safe cache (user assumption).
+- First step: thread safety.
+
+### Progress
+
+- [x] Session start check: build clean (0 warnings); 307 tests: 303 passed, 4 skipped, 0 failed; coverage line 92.8%, branch 87.5%
+- [x] `SequentialCrawler`: class and constructor renamed (the copy still declared `class Crawler`; CS0101); `CrawlerBuilder.BuildSequential()` added. Build clean (0 warnings); 307 tests: 303 passed, 4 skipped, 0 failed
+- [x] Thread-safe components: `ConcurrentCachingUrlNormalizer`, `ConcurrentScanningLinkExtractor` (`ConcurrentDictionary` caches). Added to the data sources of `UrlNormalizerTests` and `LinkExtractorTests` and as a third setup in `TestSiteCrawlTests`; `ConcurrentCachingUrlNormalizerTests` and `ConcurrentScanningLinkExtractorTests`: copies of the cache tests of the existing classes. Build clean (0 warnings); 423 tests: 417 passed, 6 skipped, 0 failed
+- [x] Parallel `Crawler`: `Channel<Uri>` (unbounded) read by `Parallel.ForEachAsync` (`MaxDegreeOfParallelism` = `Environment.ProcessorCount`, public static); visited URLs in a `ConcurrentDictionary`; results added under a `Lock` (replaced, see below); pending-URL counter (`Interlocked`, decremented in `finally`) completes the channel at zero; completion check completes the channel. Build clean (0 warnings); 423 tests: 414 passed, 6 skipped, 3 failed (5 runs; one run 2 failed): `CrawlAsync_MoreReachablePagesThanMaxPages_CrawlsMaxPagesAndRequestsNoMore` (4 pages instead of 3), `CrawlAsync_MaxPagesOfOne_ReturnsOnlyStartPage` (2 instead of 1), `TestSiteCrawlTests` with `CachingUrlNormalizer` + `ScanningLinkExtractor` (`ArgumentException`, duplicate key in `CachingUrlNormalizer`)
+  - [x] Max-pages tests check at least the maximum (soft limit, user decision): renamed `CrawlAsync_MoreReachablePagesThanMaxPages_CrawlsAtLeastMaxPages` (count ≥ 3) and `CrawlAsync_MaxPagesOfOne_ReturnsAtLeastStartPage` (results contain the start page); request-path assertions removed. 3 runs: 423 tests: 416 passed, 6 skipped, 1 failed (the `TestSiteCrawlTests` setup above)
+  - [x] Results in a `ConcurrentQueue<CrawlResult>` instead of a `List` with a `Lock`; `CrawlContext.CrawledPages` is `IReadOnlyCollection<CrawlResult>` (was `IReadOnlyList`); `CrawlAsync` returns a `List` copied from the queue
+  - [x] `TestSiteCrawlTests`: the `CachingUrlNormalizer` + `ScanningLinkExtractor` setup runs with `SequentialCrawler` (`SequentialCrawlerSource`, `SequentialCrawlAsync_GeneratedTestSite_…`); both test methods share one body. Build clean (0 warnings); 5 runs: 423 tests: 417 passed, 6 skipped, 0 failed
+- [x] Benchmark `CrawlerComparisonBenchmarks`: `SequentialCrawlAsync` (baseline) against `CrawlAsync`, both with the default components (`UrlNormalizer`, `RegexLinkExtractor`), on the generated test site. Default job, Release, .NET 10.0.15, i7-13700HX (24 logical cores, so `MaxDegreeOfParallelism` = 24): `SequentialCrawler` 84.37 ms (StdDev 3.46 ms), 84.69 MB; `Crawler` 35.57 ms (ratio 0.42, StdDev 1.46 ms), 96.44 MB (ratio 1.14); Gen2 per 1000 operations 666.7 → 307.7
+- [x] `CrawlerComparisonBenchmarks` setup changed by the user: `SequentialCrawler` with `CachingUrlNormalizer` + `RegexLinkExtractor`, `Crawler` with `ConcurrentCachingUrlNormalizer` + `ConcurrentScanningLinkExtractor`. Default job: `SequentialCrawler` 80.12 ms (StdDev 2.01 ms), 84.04 MB; `Crawler` 13.53 ms (ratio 0.17, StdDev 0.28 ms), 8.41 MB (ratio 0.10); no Gen2 collections for `Crawler`
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| `SequentialCrawler` is created with `CrawlerBuilder.BuildSequential()`, a temporary builder method | User decision |
+| New thread-safe components are tested by adding them to the class-level data sources of the existing rule tests (`UrlNormalizerTests`, `LinkExtractorTests`); concurrent use is exercised by the existing integration tests (`TestSiteCrawlTests`), not by separate concurrency tests | User decision |
+| The page limit of `MaxPagesCompletionCheck` is not a hard limit; a parallel crawl may return slightly more pages than the maximum. The max-pages tests check at least the maximum | User decision |
+| Thread-safe components need new classes only where state is shared: `CachingUrlNormalizer` and `ScanningLinkExtractor` (`Dictionary` caches: check-then-add races and concurrent writes). `ScopeFilter`, `UrlNormalizer`, `RegexLinkExtractor`, `MaxPagesCompletionCheck` and `ConsoleErrorHandler` hold no shared mutable state | Analysis accepted by the user |
+| `ConcurrentCachingUrlNormalizer` and `ConcurrentScanningLinkExtractor` are copies of the existing classes in which each `Dictionary` cache is a `ConcurrentDictionary` and each check-then-add is a `GetOrAdd` (factory with a state argument, no closure per call); existing component classes are unchanged. They stay in `Normalizers/` and `PageParsers/` | User decision: separate folder only if needed |
+| No cache abstraction: the caches are private concurrent collections inside the components, not injected or shared. Supersedes the `ICache<TKey, TValue>` / `ConcurrentDictionaryCache<TKey, TValue>` component, which was built and removed | User decision: the interface was confusing |
+| `Clear()` is kept on the new components | User decision: kept as long as it is thread-safe (`ConcurrentDictionary.Clear`) |
+| `Crawler` crawls in parallel: an unbounded `Channel<Uri>` of URLs to crawl, read by `Parallel.ForEachAsync` | User decision. Unbounded because every worker also writes; `Parallel.ForEachAsync` limits concurrency, stops the other workers and rethrows on an unhandled exception, and honours the caller's token |
+| The crawl ends when a pending-URL counter (`Interlocked`) reaches zero: incremented before a URL is written, decremented in `finally` after its page is processed. No watchdog timer | User decision. Counting only pages in progress would race with an empty channel; `finally` keeps an exception from leaving the counter above zero; a watchdog would hide bugs and every request is already bounded by `RequestTimeout` |
+| The completion check completes the channel; URLs already in it are still crawled | User decision: simplest handling, the limit is soft |
+| `Crawler.MaxDegreeOfParallelism` = `Environment.ProcessorCount` (public static) | User decision |
+| Results are collected in a `ConcurrentQueue<CrawlResult>`; `CrawlContext.CrawledPages` is `IReadOnlyCollection<CrawlResult>` | User decision: a thread-safe collection instead of a lock. No BCL concurrent collection implements `IReadOnlyList`; the only reader (`MaxPagesCompletionCheck`) uses `Count` |
+| Components that are not safe for concurrent use (`CachingUrlNormalizer`, `ScanningLinkExtractor`) run in `TestSiteCrawlTests` only with `SequentialCrawler` | User decision, temporary |

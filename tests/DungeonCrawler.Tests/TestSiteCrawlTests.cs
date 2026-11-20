@@ -1,5 +1,6 @@
 ﻿using DungeonCrawler.ErrorHandlers;
 using DungeonCrawler.Filters;
+using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
 using DungeonCrawler.StopConditions;
@@ -30,11 +31,23 @@ public sealed class TestSiteCrawlTests
 
         yield return CrawlerBuilder.Configure()
             .WithUrlFilter(new ScopeFilter())
+            .WithUrlNormalizer(new ConcurrentCachingUrlNormalizer())
+            .WithLinkExtractor(new ConcurrentScanningLinkExtractor())
+            .WithCompletionCheck(new MaxPagesCompletionCheck())
+            .WithErrorHandler(MockErrorHandler)
+            .Build();
+    }
+
+    // CachingUrlNormalizer and ScanningLinkExtractor are not safe for concurrent use, so they run only with the sequential crawler.
+    public static IEnumerable<SequentialCrawler> SequentialCrawlerSource()
+    {
+        yield return CrawlerBuilder.Configure()
+            .WithUrlFilter(new ScopeFilter())
             .WithUrlNormalizer(new CachingUrlNormalizer())
             .WithLinkExtractor(new ScanningLinkExtractor())
             .WithCompletionCheck(new MaxPagesCompletionCheck())
             .WithErrorHandler(MockErrorHandler)
-            .Build();
+            .BuildSequential();
     }
 
     [Before(Test)]
@@ -42,13 +55,21 @@ public sealed class TestSiteCrawlTests
 
     [Test]
     [MethodDataSource(nameof(CrawlerSource))]
-    public async Task CrawlAsync_GeneratedTestSite_ReturnsEveryPageOnceAndReportsEveryBrokenLink(Crawler crawler)
+    public async Task CrawlAsync_GeneratedTestSite_ReturnsEveryPageOnceAndReportsEveryBrokenLink(Crawler crawler) =>
+        await CrawlGeneratedTestSiteAndCheckResultsAsync(crawler.CrawlAsync);
+
+    [Test]
+    [MethodDataSource(nameof(SequentialCrawlerSource))]
+    public async Task SequentialCrawlAsync_GeneratedTestSite_ReturnsEveryPageOnceAndReportsEveryBrokenLink(SequentialCrawler crawler) =>
+        await CrawlGeneratedTestSiteAndCheckResultsAsync(crawler.CrawlAsync);
+
+    private static async Task CrawlGeneratedTestSiteAndCheckResultsAsync(Func<Uri, CancellationToken, Task<List<CrawlResult>>> crawlAsync)
     {
         TestSite? site = null;
         await using var server = await TestWebServer.StartAsync(app => app.MapTestSite(() => site!));
         site = TestSiteGenerator.Generate(server.BaseUrl);
 
-        var crawledPages = await crawler.CrawlAsync(server.BaseUrl, CancellationToken.None);
+        var crawledPages = await crawlAsync(server.BaseUrl, CancellationToken.None);
 
         // 521 results: 501 HTML pages with links; 10 files and 10 broken links without. Redirects resolve to pages.
         await Assert.That(site.ExpectedCrawlResultCount).IsEqualTo(521);

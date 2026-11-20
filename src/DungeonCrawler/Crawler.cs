@@ -1,4 +1,6 @@
-﻿using DungeonCrawler.ErrorHandlers;
+﻿using System.Collections.Concurrent;
+using System.Threading.Channels;
+using DungeonCrawler.ErrorHandlers;
 using DungeonCrawler.Filters;
 using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
@@ -32,6 +34,11 @@ public sealed class Crawler : IDisposable
     /// </summary>
     public static string UserAgent { get; } = "DungeonCrawler/1.0";
 
+    /// <summary>
+    /// Gets the maximum number of pages processed at the same time.
+    /// </summary>
+    public static int MaxDegreeOfParallelism { get; } = Environment.ProcessorCount;
+
     private HttpClient HttpClient { get; }
     private IUrlFilter UrlFilter { get; }
     private IUrlNormalizer UrlNormalizer { get; }
@@ -46,48 +53,66 @@ public sealed class Crawler : IDisposable
         if (!startUrl.IsAbsoluteUri)
             throw new ArgumentException("URL must be absolute.", nameof(startUrl));
 
-        var crawledPages = new List<CrawlResult>();
+        var crawledPages = new ConcurrentQueue<CrawlResult>();
         var context = new CrawlContext(startUrl, crawledPages);
 
-        var visitedUrls = new HashSet<string>(StringComparer.Ordinal) { UrlNormalizer.Normalize(startUrl) };
-        var queue = new Queue<Uri>();
-        queue.Enqueue(startUrl);
+        var visitedUrls = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        visitedUrls.TryAdd(UrlNormalizer.Normalize(startUrl), 0);
 
-        while (queue.Count > 0)
+        // Unbounded, because every worker also writes: with a full bounded channel all workers could wait on a write and none would read.
+        var channel = Channel.CreateUnbounded<Uri>();
+
+        // Counts URLs until their page is fully processed, not only while they wait in the channel: an empty channel does not
+        // end the crawl while a page in progress can still add links. Decremented in finally, so an exception cannot leave it above zero.
+        var pendingUrls = 1;
+        channel.Writer.TryWrite(startUrl);
+
+        var options = new ParallelOptions { MaxDegreeOfParallelism = MaxDegreeOfParallelism, CancellationToken = cancellationToken };
+
+        await Parallel.ForEachAsync(channel.Reader.ReadAllAsync(cancellationToken), options, async (url, token) =>
         {
-            var page = await FetchPageAsync(queue.Dequeue(), context, visitedUrls, cancellationToken);
-
-            if (page is null)
-                continue;
-
-            if (page.Error is not null)
-                ErrorHandler.Handle(page.FinalUrl, page.Error);
-
-            var links = new HashSet<string>(StringComparer.Ordinal);
-
-            foreach (var link in page.Links)
+            try
             {
-                var normalizedLink = UrlNormalizer.Normalize(link);
+                var page = await FetchPageAsync(url, context, visitedUrls, token);
 
-                if (!links.Add(normalizedLink))
-                    continue;
+                if (page is null)
+                    return;
 
-                if (!UrlFilter.IsAllowedToCrawl(link, context))
-                    continue;
+                if (page.Error is not null)
+                    ErrorHandler.Handle(page.FinalUrl, page.Error);
 
-                if (!visitedUrls.Add(normalizedLink))
-                    continue;
+                var links = new HashSet<string>(StringComparer.Ordinal);
 
-                queue.Enqueue(link);
+                foreach (var link in page.Links)
+                {
+                    var normalizedLink = UrlNormalizer.Normalize(link);
+
+                    if (!links.Add(normalizedLink))
+                        continue;
+
+                    if (!UrlFilter.IsAllowedToCrawl(link, context))
+                        continue;
+
+                    if (!visitedUrls.TryAdd(normalizedLink, 0))
+                        continue;
+
+                    Interlocked.Increment(ref pendingUrls);
+                    channel.Writer.TryWrite(link);
+                }
+
+                crawledPages.Enqueue(new CrawlResult(UrlNormalizer.Normalize(page.FinalUrl), links));
+
+                if (CompletionCheck.IsComplete(context))
+                    channel.Writer.TryComplete();
             }
+            finally
+            {
+                if (Interlocked.Decrement(ref pendingUrls) == 0)
+                    channel.Writer.TryComplete();
+            }
+        });
 
-            crawledPages.Add(new CrawlResult(UrlNormalizer.Normalize(page.FinalUrl), links));
-
-            if (CompletionCheck.IsComplete(context))
-                break;
-        }
-
-        return crawledPages;
+        return [.. crawledPages];
     }
 
     public void Dispose() => HttpClient.Dispose();
@@ -104,7 +129,7 @@ public sealed class Crawler : IDisposable
     /// The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow or to a URL that is already known.
     /// A page that failed to load has no links and carries the error.
     /// </returns>
-    private async Task<Page?> FetchPageAsync(Uri url, CrawlContext context, HashSet<string> visitedUrls, CancellationToken cancellationToken)
+    private async Task<Page?> FetchPageAsync(Uri url, CrawlContext context, ConcurrentDictionary<string, byte> visitedUrls, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(RequestTimeout);
@@ -132,7 +157,7 @@ public sealed class Crawler : IDisposable
 
             var normalizedFinalUrl = UrlNormalizer.Normalize(finalUrl);
 
-            if (normalizedFinalUrl != UrlNormalizer.Normalize(url) && !visitedUrls.Add(normalizedFinalUrl))
+            if (normalizedFinalUrl != UrlNormalizer.Normalize(url) && !visitedUrls.TryAdd(normalizedFinalUrl, 0))
                 return null;
 
             if (!response.IsSuccessStatusCode)

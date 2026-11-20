@@ -394,7 +394,7 @@ Found in the session start check; not yet discussed:
 
 ## Phase 5 — Parallel Crawler
 
-**Status: in progress.**
+**Status: complete.**
 
 ### Scope (stated by the user)
 
@@ -414,7 +414,7 @@ Found in the session start check; not yet discussed:
   - [x] Results in a `ConcurrentQueue<CrawlResult>` instead of a `List` with a `Lock`; `CrawlContext.CrawledPages` is `IReadOnlyCollection<CrawlResult>` (was `IReadOnlyList`); `CrawlAsync` returns a `List` copied from the queue
   - [x] `TestSiteCrawlTests`: the `CachingUrlNormalizer` + `ScanningLinkExtractor` setup runs with `SequentialCrawler` (`SequentialCrawlerSource`, `SequentialCrawlAsync_GeneratedTestSite_…`); both test methods share one body. Build clean (0 warnings); 5 runs: 423 tests: 417 passed, 6 skipped, 0 failed
 - [x] Benchmark `CrawlerComparisonBenchmarks`: `SequentialCrawlAsync` (baseline) against `CrawlAsync`, both with the default components (`UrlNormalizer`, `RegexLinkExtractor`), on the generated test site. Default job, Release, .NET 10.0.15, i7-13700HX (24 logical cores, so `MaxDegreeOfParallelism` = 24): `SequentialCrawler` 84.37 ms (StdDev 3.46 ms), 84.69 MB; `Crawler` 35.57 ms (ratio 0.42, StdDev 1.46 ms), 96.44 MB (ratio 1.14); Gen2 per 1000 operations 666.7 → 307.7
-- [x] `CrawlerComparisonBenchmarks` setup changed by the user: `SequentialCrawler` with `CachingUrlNormalizer` + `RegexLinkExtractor`, `Crawler` with `ConcurrentCachingUrlNormalizer` + `ConcurrentScanningLinkExtractor`. Default job: `SequentialCrawler` 80.12 ms (StdDev 2.01 ms), 84.04 MB; `Crawler` 13.53 ms (ratio 0.17, StdDev 0.28 ms), 8.41 MB (ratio 0.10); no Gen2 collections for `Crawler`
+- [x] `CrawlerComparisonBenchmarks` setup changed by the user: `SequentialCrawler` with `CachingUrlNormalizer` + `ScanningLinkExtractor`, `Crawler` with `ConcurrentCachingUrlNormalizer` + `ConcurrentScanningLinkExtractor`. Default job: `SequentialCrawler` 59.09 ms (StdDev 2.74 ms), 8.21 MB; `Crawler` 13.44 ms (ratio 0.23, StdDev 0.09 ms), 8.43 MB (ratio 1.03); no Gen2 collections in either
 
 ### Decisions
 
@@ -433,3 +433,52 @@ Found in the session start check; not yet discussed:
 | `Crawler.MaxDegreeOfParallelism` = `Environment.ProcessorCount` (public static) | User decision |
 | Results are collected in a `ConcurrentQueue<CrawlResult>`; `CrawlContext.CrawledPages` is `IReadOnlyCollection<CrawlResult>` | User decision: a thread-safe collection instead of a lock. No BCL concurrent collection implements `IReadOnlyList`; the only reader (`MaxPagesCompletionCheck`) uses `Count` |
 | Components that are not safe for concurrent use (`CachingUrlNormalizer`, `ScanningLinkExtractor`) run in `TestSiteCrawlTests` only with `SequentialCrawler` | User decision, temporary |
+
+## Phase 6 — Cleanup
+
+**Status: in progress.**
+
+### Scope (stated by the user)
+
+Cleanup, based on the user's suggestions, evaluated and decided one by one:
+1. Sequential crawling: `SequentialCrawler` and the components that are not safe for concurrent use.
+2. Custom completion criteria, and a progress handler that replaces the error handler.
+3. URL filters: a composite filter that replaces `ScopeFilter` (scheme, whitelist, blacklist, visited with a Bloom filter, robots.txt placeholder).
+4. Comment cleanup.
+
+Implemented one step at a time; after each step the user gives feedback and approves the next.
+
+### Steps
+
+- [x] 1. Phase 6 section in this document
+- [x] 2. Remove sequential crawling; rename the `Concurrent*` components
+- [ ] 3. `CrawlContext`: start timestamp and elapsed time, errors, visited set, `GetOrAddState<T>`
+- [ ] 4. `FetchedPage`, `IProgressHandler`, `ConsoleProgressHandler`; `IErrorHandler` and `ConsoleErrorHandler` removed
+- [ ] 5. Completion checks: `CompletionResult`, `CheckCompletion`, predicate, pages and elapsed-time checks, composite, `CompletionCheckBuilder`; `MaxPagesCompletionCheck` removed
+- [ ] 6. Filters: composite, `UrlFilterBuilder`, scheme, whitelist and blacklist filters; `ScopeFilter` removed; `BuildDefault()` updated
+- [ ] 7. Visited filter; start URL filtered; final URL filtered only after a redirect
+- [ ] 8. Bloom filter inside the visited filter
+- [ ] 9. Console host: start host whitelisted, 5-minute limit, start-of-crawl summary, `--allow` / `--block`; `README.md` filtering trade-off
+- [ ] 10. Async filter interface, robots.txt placeholder filter; `README.md` robots.txt trade-off
+- [ ] 11. Comment cleanup
+
+### Progress
+
+- [x] Session start: Phase 5 declared complete by the user; Phase 6 scope agreed
+- [x] Step 2: `SequentialCrawler`, `BuildSequential()`, `CrawlerComparisonBenchmarks`, the non-thread-safe `CachingUrlNormalizer` and `ScanningLinkExtractor` and their tests removed; `ConcurrentCachingUrlNormalizer` and `ConcurrentScanningLinkExtractor` (and their tests) renamed to `CachingUrlNormalizer` and `ScanningLinkExtractor`; `TestSiteCrawlTests` back to one test method with two setups. Build clean (0 warnings); 3 runs: 307 tests: 303 passed, 4 skipped, 0 failed. `TestSiteCrawlBenchmarks` dry run (`--job Dry`): setup check passes for all four setups
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| `SequentialCrawler`, `CrawlerBuilder.BuildSequential()`, `CrawlerComparisonBenchmarks` and the components that are not safe for concurrent use (`CachingUrlNormalizer`, `ScanningLinkExtractor`) are removed with their tests. `ConcurrentCachingUrlNormalizer` and `ConcurrentScanningLinkExtractor` are renamed to `CachingUrlNormalizer` and `ScanningLinkExtractor` | User decision. Rejected: moving them to a `Sequential` folder with a namespace check in `Crawler` (checks the location of a type, not its thread safety). Precedent: Phase 4 removed `BaselineCrawler` once its comparison was done |
+| `MaxPagesCompletionCheck` is replaced by a predicate check (`Func<CrawlContext, bool>` with a description) and a composite check built with `CompletionCheckBuilder` (`CompleteAfterPages(int)`, `CompleteAfterTime(TimeSpan)`, `CompleteWhen(string description, Func<CrawlContext, bool>)`, `CompleteWhen(ICompletionCheck)`, `Build()`). The first check that triggers completes the crawl; the rest are not run. Checks run sequentially | User decision. A parallel evaluation was rejected: the checks are cheap in-memory comparisons |
+| `ICompletionCheck.CheckCompletion(CrawlContext)` returns a `CompletionResult` (completion flag and description). The crawl keeps the first reason (`Interlocked.CompareExchange`); the return type of `CrawlAsync` does not change | User decision |
+| `CrawlContext` gains a start timestamp (`Stopwatch.GetTimestamp()`) with the elapsed time, the errors, the visited set and `GetOrAddState<T>(object owner, Func<T> create)`; no cancellation token | User decision. Per-component state lives in the context, keyed by the component instance, so concurrent `CrawlAsync` calls on one crawler do not share state; rejected: a reset interface on stateful components |
+| `IErrorHandler` is replaced by `IProgressHandler.Handle(FetchedPage page, CrawlContext context)`, called for each fetched page; `ConsoleProgressHandler` writes to the console. `Crawler.Page` becomes the public `FetchedPage`; `CrawlResult` does not change | User decision: one handler for logging and errors; errors are not added to the crawl results |
+| `ScopeFilter` is replaced by a composite filter built with `UrlFilterBuilder` (`AllowHttpOnly()`, `AllowHosts(...)`, `BlockHosts(...)`, `SkipVisited(IUrlNormalizer)`, `Build()`). Every filter must allow the URL; evaluation stops at the first rejection; the visited filter runs last | User decision |
+| Whitelist and blacklist entries match host and port; an entry without a port matches the default port of the scheme | User decision |
+| The visited check moves into the visited filter, which has a Bloom filter in front of the visited set (the set is checked only when the Bloom filter reports "maybe seen") | User decision |
+| Each URL passes through the filter once: the start URL before it is queued (a rejected start URL is not crawled), each extracted link, and the final URL only when it differs from the requested URL | User decision |
+| The filter interface becomes async (`ValueTask<bool>`) for a robots.txt filter. The robots.txt filter is a placeholder: per-host cache of `Lazy<Task<Rules>>`, no fetch, every URL allowed | User decision |
+| Default crawler (`BuildDefault(allowedHosts, blockedHosts)`) and console host (`<start-url> [--allow <host[:port]>]... [--block <host[:port]>]...`): the start host is whitelisted, the only completion check is a 5-minute limit (no page limit); the console writes the start URL, whitelist, blacklist and time limit when the crawl starts | User decision |

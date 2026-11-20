@@ -16,7 +16,6 @@ public sealed class LinkExtractorTests(ILinkExtractor extractor)
     {
         yield return () => new RegexLinkExtractor();
         yield return () => new ScanningLinkExtractor();
-        yield return () => new ConcurrentScanningLinkExtractor();
     }
 
     [Test]

@@ -1,27 +1,21 @@
-﻿using System.Text;
+﻿using System.Collections.Concurrent;
+using System.Text;
 
 namespace DungeonCrawler.Normalizers;
 
 /// <summary>
-/// Normalizes URLs without regular expressions and caches the results by URL string.
-/// Not safe for concurrent use.
+/// Normalizes URLs without regular expressions and caches the results by URL string. Safe for concurrent use.
 /// </summary>
 public sealed class CachingUrlNormalizer : IUrlNormalizer
 {
-    private Dictionary<string, string> NormalizedUrls { get; } = new(StringComparer.Ordinal);
+    private ConcurrentDictionary<string, string> NormalizedUrls { get; } = new(StringComparer.Ordinal);
 
     /// <inheritdoc/>
     public string Normalize(Uri url)
     {
         ValidateUrl(url);
 
-        if (NormalizedUrls.TryGetValue(url.OriginalString, out var normalized))
-            return normalized;
-
-        normalized = UppercasePercentEncodingHex(CreateNormalized(url));
-        NormalizedUrls.Add(url.OriginalString, normalized);
-
-        return normalized;
+        return NormalizedUrls.GetOrAdd(url.OriginalString, static (_, url) => UppercasePercentEncodingHex(CreateNormalized(url)), url);
     }
 
     /// <summary>

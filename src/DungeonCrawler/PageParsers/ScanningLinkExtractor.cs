@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 
@@ -8,7 +9,7 @@ namespace DungeonCrawler.PageParsers;
 /// Extracts the <c>href</c> values of <c>&lt;a&gt;</c> elements with a hand-written scanner. <see cref="ExtractAsync"/> reads the content
 /// as a stream into a pooled buffer, so a page is never held as a single string.
 /// Resolved links that do not depend on the page path (absolute and root-relative ones) are cached, so each is parsed once.
-/// Not safe for concurrent use.
+/// Safe for concurrent use.
 /// </summary>
 public sealed class ScanningLinkExtractor : ILinkExtractor
 {
@@ -24,12 +25,12 @@ public sealed class ScanningLinkExtractor : ILinkExtractor
     /// <summary>
     /// Gets the resolved absolute http(s) links by href; <see langword="null"/> for an href that is not a valid http(s) link.
     /// </summary>
-    private Dictionary<string, Uri?> AbsoluteLinks { get; } = new(StringComparer.Ordinal);
+    private ConcurrentDictionary<string, Uri?> AbsoluteLinks { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the resolved root-relative and protocol-relative links by page origin (scheme, user info, host and port) and href.
     /// </summary>
-    private Dictionary<string, Dictionary<string, Uri?>> RootRelativeLinksByOrigin { get; } = new(StringComparer.Ordinal);
+    private ConcurrentDictionary<string, ConcurrentDictionary<string, Uri?>> RootRelativeLinksByOrigin { get; } = new(StringComparer.Ordinal);
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<Uri>> ExtractAsync(HttpContent content, Uri pageUrl, CancellationToken cancellationToken)
@@ -91,16 +92,8 @@ public sealed class ScanningLinkExtractor : ILinkExtractor
     private static Uri? Resolve(Uri pageUrl, string href) =>
         Uri.TryCreate(pageUrl, href, out var url) && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps) ? url : null;
 
-    private static Uri? GetOrResolve(Dictionary<string, Uri?> cache, Uri pageUrl, string href)
-    {
-        if (!cache.TryGetValue(href, out var url))
-        {
-            url = Resolve(pageUrl, href);
-            cache.Add(href, url);
-        }
-
-        return url;
-    }
+    private static Uri? GetOrResolve(ConcurrentDictionary<string, Uri?> cache, Uri pageUrl, string href) =>
+        cache.GetOrAdd(href, static (href, pageUrl) => Resolve(pageUrl, href), pageUrl);
 
     private static bool IsAbsoluteHttpHref(string href) =>
         href.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || href.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
@@ -311,7 +304,7 @@ public sealed class ScanningLinkExtractor : ILinkExtractor
     /// <param name="rootRelativeLinks">The cache of root-relative links for the page's origin.</param>
     /// <param name="links">The list the links are added to.</param>
     /// <returns>The number of characters scanned; the rest is an anchor that needs more text.</returns>
-    private int ExtractLinks(ReadOnlySpan<char> text, bool isComplete, Uri pageUrl, Dictionary<string, Uri?> rootRelativeLinks, List<Uri> links)
+    private int ExtractLinks(ReadOnlySpan<char> text, bool isComplete, Uri pageUrl, ConcurrentDictionary<string, Uri?> rootRelativeLinks, List<Uri> links)
     {
         var position = 0;
 
@@ -330,7 +323,7 @@ public sealed class ScanningLinkExtractor : ILinkExtractor
         }
     }
 
-    private Uri? ResolveHref(string value, Uri pageUrl, Dictionary<string, Uri?> rootRelativeLinks)
+    private Uri? ResolveHref(string value, Uri pageUrl, ConcurrentDictionary<string, Uri?> rootRelativeLinks)
     {
         var href = WebUtility.HtmlDecode(value).Trim();
 
@@ -343,16 +336,6 @@ public sealed class ScanningLinkExtractor : ILinkExtractor
         return Resolve(pageUrl, href);
     }
 
-    private Dictionary<string, Uri?> GetRootRelativeLinks(Uri pageUrl)
-    {
-        var origin = pageUrl.GetLeftPart(UriPartial.Authority);
-
-        if (!RootRelativeLinksByOrigin.TryGetValue(origin, out var links))
-        {
-            links = new Dictionary<string, Uri?>(StringComparer.Ordinal);
-            RootRelativeLinksByOrigin.Add(origin, links);
-        }
-
-        return links;
-    }
+    private ConcurrentDictionary<string, Uri?> GetRootRelativeLinks(Uri pageUrl) =>
+        RootRelativeLinksByOrigin.GetOrAdd(pageUrl.GetLeftPart(UriPartial.Authority), static _ => new ConcurrentDictionary<string, Uri?>(StringComparer.Ordinal));
 }

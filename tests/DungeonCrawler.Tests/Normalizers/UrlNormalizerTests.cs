@@ -21,7 +21,6 @@ public sealed class UrlNormalizerTests(IUrlNormalizer normalizer)
     {
         yield return () => new UrlNormalizer();
         yield return () => new CachingUrlNormalizer();
-        yield return () => new ConcurrentCachingUrlNormalizer();
     }
 
     public static IEnumerable<(string Input, string Expected)> EncodedUnreservedCharacterCases() =>

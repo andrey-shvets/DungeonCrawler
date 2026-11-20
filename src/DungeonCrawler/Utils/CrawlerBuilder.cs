@@ -76,19 +76,6 @@ public sealed class CrawlerBuilder
             CompletionCheck ?? throw NotConfigured(nameof(CompletionCheck)),
             ErrorHandler ?? throw NotConfigured(nameof(ErrorHandler)));
 
-    /// <summary>
-    /// Creates a sequential crawler with the configured components.
-    /// </summary>
-    /// <returns>The created crawler.</returns>
-    /// <exception cref="InvalidOperationException">A component was not configured.</exception>
-    public SequentialCrawler BuildSequential() =>
-        new SequentialCrawler(
-            UrlFilter ?? throw NotConfigured(nameof(UrlFilter)),
-            UrlNormalizer ?? throw NotConfigured(nameof(UrlNormalizer)),
-            LinkExtractor ?? throw NotConfigured(nameof(LinkExtractor)),
-            CompletionCheck ?? throw NotConfigured(nameof(CompletionCheck)),
-            ErrorHandler ?? throw NotConfigured(nameof(ErrorHandler)));
-
     private static InvalidOperationException NotConfigured(string component) =>
         new InvalidOperationException($"{component} is not configured. Call With{component} before {nameof(Build)}.");
 }

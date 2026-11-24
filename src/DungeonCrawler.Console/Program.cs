@@ -18,7 +18,7 @@ internal static class Program
 
         try
         {
-            crawler = CrawlerBuilder.BuildDefault(options!.AllowedHosts, options.BlockedHosts);
+            crawler = CrawlerBuilder.BuildDefault(options!.AllowedHosts, options.BlockedHosts, new CrawlerConfiguration());
         }
         catch (ArgumentException exception)
         {

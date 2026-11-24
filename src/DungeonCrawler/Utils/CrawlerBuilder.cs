@@ -1,4 +1,5 @@
 ﻿using DungeonCrawler.Filters;
+using DungeonCrawler.Models;
 using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
 using DungeonCrawler.ProgressHandlers;
@@ -16,6 +17,7 @@ public sealed class CrawlerBuilder
     private ILinkExtractor? LinkExtractor { get; set; }
     private ICompletionCheck? CompletionCheck { get; set; }
     private IProgressHandler? ProgressHandler { get; set; }
+    private CrawlerConfiguration Configuration { get; set; } = new CrawlerConfiguration();
 
     public static CrawlerBuilder Configure() => new CrawlerBuilder();
 
@@ -64,6 +66,20 @@ public sealed class CrawlerBuilder
     }
 
     /// <summary>
+    /// Sets the crawler settings. Without this call, the default <see cref="CrawlerConfiguration"/> is used.
+    /// </summary>
+    /// <param name="configuration">The crawler settings.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration"/> is <see langword="null"/>.</exception>
+    public CrawlerBuilder WithConfiguration(CrawlerConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        Configuration = configuration;
+
+        return this;
+    }
+
+    /// <summary>
     /// Creates a crawler with the configured components.
     /// </summary>
     /// <returns>The created crawler.</returns>
@@ -75,7 +91,8 @@ public sealed class CrawlerBuilder
             UrlNormalizer ?? throw NotConfigured(nameof(UrlNormalizer)),
             LinkExtractor ?? throw NotConfigured(nameof(LinkExtractor)),
             CompletionCheck ?? throw NotConfigured(nameof(CompletionCheck)),
-            ProgressHandler ?? throw NotConfigured(nameof(ProgressHandler)));
+            ProgressHandler ?? throw NotConfigured(nameof(ProgressHandler)),
+            Configuration);
 
     private static InvalidOperationException NotConfigured(string component) =>
         new InvalidOperationException($"{component} is not configured. Call With{component} before {nameof(Build)}.");

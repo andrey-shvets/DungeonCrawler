@@ -107,7 +107,7 @@ src/
   DungeonCrawler/                 the crawler library
     Crawler.cs                    the parallel crawl loop
     Filters/                      URL filters: scheme, allowed and blocked hosts, robots.txt, visited URLs, composite
-    Models/                       crawl context, crawl results, fetched pages, errors
+    Models/                       crawler configuration, crawl context, crawl results, fetched pages, errors
     Normalizers/                  URL normalization (plain and caching)
     PageParsers/                  link extraction (regular expression and hand-written scanner)
     ProgressHandlers/             progress notifications (console)
@@ -124,9 +124,9 @@ docs/                             implementation plan and decision log
 ## Design decisions
 
 - **Components behind interfaces.** `Crawler` depends on five interfaces: `IUrlFilter`, `IUrlNormalizer`, `ILinkExtractor`, `ICompletionCheck` and `IProgressHandler`. `CrawlerBuilder` assembles a crawler from them; `CrawlerBuilder.BuildDefault()` gives the configuration the console host uses. Every component can be replaced or tested on its own.
-- **Concurrency.** URLs to crawl go into an unbounded `Channel<Uri>`, which `Parallel.ForEachAsync` reads with up to `Environment.ProcessorCount` pages in progress. A counter of pending URLs (queued or being processed) ends the crawl when it reaches zero. The shared components are thread-safe.
+- **Concurrency.** URLs to crawl go into an unbounded `Channel<string>`, which `Parallel.ForEachAsync` reads with up to `MaxDegreeOfParallelism` pages in progress. `CrawlerConfiguration` holds the crawler settings: `MaxDegreeOfParallelism` (default `Environment.ProcessorCount`), `RequestTimeout` and `UserAgent`. A counter of pending URLs (queued or being processed) ends the crawl when it reaches zero. The shared components are thread-safe.
 - **Per-crawl state in the context.** `CrawlContext` holds the crawled pages, the errors, the visited URLs, the elapsed time and the state components keep per crawl (`GetOrAddState<T>`). No crawl state is stored in the crawler or its components (the caches of the optimized normalizer and extractor hold results that are the same for every crawl), so one crawler can run several crawls at once.
-- **Filters.** A composite filter allows a URL only when every filter allows it. The visited-URL filter always runs last and is mandatory: the crawler refuses a filter without it, because without it a site with cyclic links is crawled endlessly. Each URL is filtered once: the start URL, each extracted link, and the final URL after a redirect.
+- **Filters.** A composite filter allows a URL only when every filter allows it. The visited-URL filter always runs last and is mandatory: the crawler refuses a filter without it, because without it a site with cyclic links is crawled endlessly. Each URL is filtered once: the start URL, each extracted link, and the final URL after a redirect. Once the `robots.txt` filter is implemented, it should run after the visited-URL filter, so a link already seen is not matched against the rules again.
 - **Completion checks.** A composite check completes the crawl when any check is met (page limit, time limit, custom condition, etc); the reason is reported to the progress handler.
 - **Error handling.** A page that fails to load (network error, timeout, 4xx/5xx status, unreadable content) is listed without links and reported; the crawl continues. Any other exception stops the crawl, so bugs are not hidden.
 - **Two implementations of the hot paths.** `UrlNormalizer` and `RegexLinkExtractor` are simple; `CachingUrlNormalizer` and `ScanningLinkExtractor` are optimized (caching, streaming without holding a page as one string). Both pass the same rule tests; the benchmarks compare them.
@@ -135,12 +135,13 @@ docs/                             implementation plan and decision log
 
 Behaviour chosen deliberately, with its cost:
 
-- **Soft limits.** Completion checks run after each page, and URLs already queued when a limit is reached are still crawled, so a crawl can go slightly over a page or time limit.
+- **Soft limits.** Completion checks run after each page. Pages already being fetched when a limit is reached are still finished, so a crawl can go slightly over a page or time limit.
 - **No host limit without a whitelist.** With no allowed hosts configured, the crawl follows links to any host. Chosen so that a crawl does not need a host list every time; a production version should ask the user to confirm a crawl without host limits.
 - **Host filtering only.** URLs are allowed or blocked by host and port. More elaborate rules (for example regular expressions over the whole URL) are possible as further filters, but are not implemented.
 - **http and https are different URLs.** A page reachable through both schemes is fetched and listed once per scheme. Chosen for simplicity.
 - **Conservative URL normalization.** The fragment is dropped, the scheme and host are lowercased, the default port is removed and percent-encoding hex digits are uppercased. The path case, a trailing slash and the query are kept, so variants such as `/a` and `/a/` are fetched as different pages.
 - **No HTML parser.** Only `<a href>` links are extracted, with a regular expression or a hand-written scanner. Known limitations: an anchor inside an HTML comment is extracted, a `>` inside an earlier quoted attribute value hides the link, and `<base href>` is ignored.
-- **No retries.** Each request has a 10-second timeout, including reading the body; a failed request is not retried.
+- **No retries.** Each request has a timeout (`RequestTimeout`, 10 seconds by default), including reading the body; a failed request is not retried.
 - **Results in memory.** Results are kept in memory: memory grows with the site.
 - **Politeness.** The `robots.txt` filter is a placeholder: it does not fetch `robots.txt` and allows every URL. There is no request delay and no depth limit.
+- **Redirects followed by `HttpClient`.** Only the final URL of a redirect is filtered, so requests to the URLs in between, including blocked hosts, are still sent. Filtering each step would need the crawler to follow redirects itself.

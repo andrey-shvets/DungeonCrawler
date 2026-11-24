@@ -1,4 +1,4 @@
-# Implementation Plan
+﻿# Implementation Plan
 
 This document gives a fresh session full context without relying on conversation history. Read together with [`../CLAUDE.md`](../CLAUDE.md).
 
@@ -521,7 +521,7 @@ Implemented one step at a time; after each step the user gives feedback and appr
 
 ## Phase 8 — Mutation Testing
 
-**Status: in progress.**
+**Status: complete.**
 
 ### Scope (stated by the user)
 
@@ -540,3 +540,33 @@ Implemented one step at a time; after each step the user gives feedback and appr
 | Stryker.NET 5.1.0 as a local tool with the MTP test runner, configured in `tests/DungeonCrawler.Tests/stryker-config.json` | TUnit runs only on Microsoft.Testing.Platform; the MTP runner of Stryker.NET is in preview |
 | Exception constructors are excluded from mutation (`ignore-methods`) | User decision: the tests check exception types, not message texts |
 | No new tests for the builders | User decision |
+
+## Phase 9 — Post-development
+
+**Status: in progress.**
+
+### Scope (stated by the user)
+
+- Changes after the mutation testing.
+
+### Progress
+
+- [x] `README.md` trade-off "Redirects followed by `HttpClient`": only the final URL of a redirect is filtered, so requests to the URLs in between, including blocked hosts, are still sent
+- [x] `Crawler.FetchLinksFormPageAsync` takes the timeout token (`CancellationToken timeoutToken`) instead of the `CancellationTokenSource`
+- [x] `AllowedHostsFilter` and `BlockedHostsFilter` look up hosts in a `HashSet<(string Host, int? Port)>` (`HostEntrySet`, which also parses the entries; `HostEntry` removed) instead of `Entries.Any(...)` (user decision). Benchmark of a full test-site crawl with temporary LINQ filters (`CachingUrlNormalizer`, `ScanningLinkExtractor`): 2 allowed / 10 blocked hosts 12.32 ms, 16.25 MB (LINQ) vs 10.51 ms, 10.63 MB (HashSet); 10 allowed / 100 blocked 12.76 ms, 16.09 MB vs 10.25 ms, 10.73 MB. The temporary filters and the benchmark were removed
+- [x] `README.md` design decision "Filters": once the `robots.txt` filter is implemented, it should run after the visited-URL filter, so a link already seen is not matched against the rules again
+- [x] The crawl channel carries normalized URL strings (`Channel<string>`); the crawler creates the `Uri` before each fetch, and the redirect check compares with the normalized string instead of normalizing the requested URL again. Benchmark of a full test-site crawl (`ScanningLinkExtractor`) against a temporary copy with the `Uri` channel: `UrlNormalizer` 15.23 ms, 29.30 MB (`Uri`) vs 14.61 ms, 28.64 MB (string); `CachingUrlNormalizer` 9.72 ms, 10.61 MB vs 10.08 ms, 10.79 MB
+- [x] Single normalization evaluated and not adopted: the normalized URL passed to the filters (second `IUrlFilter` overload) and reused after the fetch. Benchmark (`CachingUrlNormalizer`, `ScanningLinkExtractor`): 10.29 ms, 10.75 MB (current) vs 10.04 ms, 10.71 MB. The temporary code was removed
+- [x] After a completion check is met, URLs dequeued afterwards are not fetched: a stop flag (`isCompleted`, `Volatile`) is set with the completion reason and checked at the start of each item; pages already being fetched are finished. Phase 5 had chosen to crawl the URLs already queued
+- [x] `CrawlerConfiguration` (`Models/`) holds `MaxDegreeOfParallelism` (default `Environment.ProcessorCount`, at least 1), `RequestTimeout` (default 10 seconds, positive) and `UserAgent` (not empty); they replace the public statics on `Crawler`. `CrawlerBuilder.WithConfiguration` (default configuration without the call), `BuildDefault(..., configuration)`; the console host passes a configuration, standing in for one read from a configuration service. Tests: `CrawlerConfigurationTests`; `CrawlerTests` with `MaxDegreeOfParallelism` 1 (page limit on the start page, queued URLs not crawled) and 2 (page in progress finished); all three fail without the stop flag. The user-agent and the two timeout tests pass their own configuration to the crawler (custom `UserAgent`; `RequestTimeout` 1 second) and use it in the server setup and the assertions; the test run takes about 3.5 s instead of about 12 s. `README.md` Concurrency, Soft limits and No retries updated. Build: the 2 IDE0060 warnings of the robots.txt placeholder; 461 tests: 457 passed, 4 skipped, 0 failed (3 runs)
+- [x] `CrawlerTests` split (user decision): `CrawlerTests` (crawling, links, filters, redirects, arguments; 22 tests), `CrawlerFetchTests` (user agent, content types, error status codes, connection errors, timeouts; 10), `CrawlerCompletionTests` (page limits, completion checks, progress notifications; 11); shared `CrawlerTestsBase` (substitute progress handler, `CreateCrawler`, `CreateUrlFilter`). 461 tests: 457 passed, 4 skipped, 0 failed (2 runs)
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| Host filters use a `HashSet` lookup instead of LINQ | User decision after the benchmark: a full crawl is 14–17 % faster and allocates about 35 % less |
+| Crawl channel carries normalized URL strings | User decision |
+| No single normalization | User decision: no measurable gain with `CachingUrlNormalizer`, and the `Crawler` code is more complex |
+| After completion, only pages already being fetched are finished; URLs still queued are not crawled. A separate stop flag | User decision |
+| Crawler settings in `CrawlerConfiguration`, standing in for a configuration service; `MaxDegreeOfParallelism` is configurable so tests can run with 1 or 2 workers | User decision |

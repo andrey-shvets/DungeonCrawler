@@ -12,7 +12,7 @@ namespace DungeonCrawler;
 
 public sealed class Crawler : IDisposable
 {
-    internal Crawler(IUrlFilter urlFilter, IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor, ICompletionCheck completionCheck, IProgressHandler progressHandler)
+    internal Crawler(IUrlFilter urlFilter, IUrlNormalizer urlNormalizer, ILinkExtractor linkExtractor, ICompletionCheck completionCheck, IProgressHandler progressHandler, CrawlerConfiguration configuration)
     {
         if (!IncludesVisitedUrlFilter(urlFilter))
             throw new ArgumentException($"The URL filter must include a {nameof(VisitedUrlFilter)}; without it, a site with cyclic links is crawled endlessly.", nameof(urlFilter));
@@ -22,25 +22,11 @@ public sealed class Crawler : IDisposable
         LinkExtractor = linkExtractor;
         CompletionCheck = completionCheck;
         ProgressHandler = progressHandler;
+        Configuration = configuration;
 
         HttpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(configuration.UserAgent);
     }
-
-    /// <summary>
-    /// Gets the timeout applied to each HTTP request, including reading the response body.
-    /// </summary>
-    public static TimeSpan RequestTimeout { get; } = TimeSpan.FromSeconds(10);
-
-    /// <summary>
-    /// Gets the <c>User-Agent</c> header value sent with each request.
-    /// </summary>
-    public static string UserAgent { get; } = "DungeonCrawler/0.42";
-
-    /// <summary>
-    /// Gets the maximum number of pages processed at the same time.
-    /// </summary>
-    public static int MaxDegreeOfParallelism { get; } = Environment.ProcessorCount;
 
     /// <summary>
     /// Gets the reason passed to <see cref="IProgressHandler.OnCrawlFinished"/> when no completion condition was met.
@@ -58,6 +44,7 @@ public sealed class Crawler : IDisposable
     private ILinkExtractor LinkExtractor { get; }
     private ICompletionCheck CompletionCheck { get; }
     private IProgressHandler ProgressHandler { get; }
+    private CrawlerConfiguration Configuration { get; }
 
     public async Task<List<CrawlResult>> CrawlAsync(Uri startUrl, CancellationToken cancellationToken)
     {
@@ -79,19 +66,23 @@ public sealed class Crawler : IDisposable
             return [];
         }
 
-        var channel = Channel.CreateUnbounded<Uri>();
+        var channel = Channel.CreateUnbounded<string>();
 
         context.AddPendingUrl();
+        var isCompleted = false;
         string? completionReason = null;
-        channel.Writer.TryWrite(startUrl);
+        channel.Writer.TryWrite(UrlNormalizer.Normalize(startUrl));
 
-        var options = new ParallelOptions { MaxDegreeOfParallelism = MaxDegreeOfParallelism, CancellationToken = cancellationToken };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Configuration.MaxDegreeOfParallelism, CancellationToken = cancellationToken };
 
-        await Parallel.ForEachAsync(channel.Reader.ReadAllAsync(cancellationToken), options, async (url, token) =>
+        await Parallel.ForEachAsync(channel.Reader.ReadAllAsync(cancellationToken), options, async (normalizedUrl, token) =>
         {
             try
             {
-                var page = await FetchPageAsync(url, context, token);
+                if (Volatile.Read(ref isCompleted))
+                    return;
+
+                var page = await FetchPageAsync(new Uri(normalizedUrl), normalizedUrl, context, token);
 
                 if (page is null)
                     return;
@@ -112,7 +103,7 @@ public sealed class Crawler : IDisposable
                         continue;
 
                     context.AddPendingUrl();
-                    channel.Writer.TryWrite(link);
+                    channel.Writer.TryWrite(normalizedLink);
                 }
 
                 crawledPages.Enqueue(new CrawlResult(UrlNormalizer.Normalize(page.FinalUrl), links));
@@ -123,6 +114,7 @@ public sealed class Crawler : IDisposable
                 if (completion.IsComplete)
                 {
                     Interlocked.CompareExchange(ref completionReason, completion.Description, null);
+                    Volatile.Write(ref isCompleted, true);
                     channel.Writer.TryComplete();
                 }
             }
@@ -148,16 +140,17 @@ public sealed class Crawler : IDisposable
     /// any other exception, including a cancellation requested by the caller, propagates.
     /// </summary>
     /// <param name="url">The URL to fetch.</param>
+    /// <param name="normalizedUrl">The normalized form of <paramref name="url"/>.</param>
     /// <param name="context">The crawl context the final URL of a redirect is checked against.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>
     /// The fetched page, or <see langword="null"/> when the request was redirected to a URL the filter does not allow.
     /// A page that failed to load has no links and carries the error.
     /// </returns>
-    private async Task<FetchedPage?> FetchPageAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
+    private async Task<FetchedPage?> FetchPageAsync(Uri url, string normalizedUrl, CrawlContext context, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(RequestTimeout);
+        timeout.CancelAfter(Configuration.RequestTimeout);
         HttpResponseMessage response;
 
         try
@@ -177,7 +170,7 @@ public sealed class Crawler : IDisposable
         {
             var finalUrl = response.RequestMessage?.RequestUri ?? url;
 
-            if (UrlNormalizer.Normalize(finalUrl) != UrlNormalizer.Normalize(url) && !await UrlFilter.IsAllowedToCrawlAsync(finalUrl, context, cancellationToken))
+            if (UrlNormalizer.Normalize(finalUrl) != normalizedUrl && !await UrlFilter.IsAllowedToCrawlAsync(finalUrl, context, cancellationToken))
                 return null;
 
             if (!response.IsSuccessStatusCode)
@@ -193,15 +186,15 @@ public sealed class Crawler : IDisposable
             if (!isHtml)
                 return new FetchedPage(finalUrl, []);
 
-            return await FetchLinksFormPageAsync(timeout, response, finalUrl, cancellationToken);
+            return await FetchLinksFormPageAsync(response, finalUrl, timeout.Token, cancellationToken);
         }
     }
 
-    private async Task<FetchedPage?> FetchLinksFormPageAsync(CancellationTokenSource timeout, HttpResponseMessage response, Uri finalUrl, CancellationToken cancellationToken)
+    private async Task<FetchedPage?> FetchLinksFormPageAsync(HttpResponseMessage response, Uri finalUrl, CancellationToken timeoutToken, CancellationToken cancellationToken)
     {
         try
         {
-            var links = await LinkExtractor.ExtractAsync(response.Content, finalUrl, timeout.Token);
+            var links = await LinkExtractor.ExtractAsync(response.Content, finalUrl, timeoutToken);
 
             return new FetchedPage(finalUrl, links);
         }

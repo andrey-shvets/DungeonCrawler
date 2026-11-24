@@ -16,16 +16,16 @@ public sealed class BlockedHostsFilter : IUrlFilter
     public BlockedHostsFilter(IEnumerable<string> hosts)
     {
         ArgumentNullException.ThrowIfNull(hosts);
-        Entries = [.. hosts.Select(HostEntry.Parse)];
+        Entries = new HostEntrySet(hosts);
     }
 
-    private IReadOnlyList<HostEntry> Entries { get; }
+    private HostEntrySet Entries { get; }
 
     /// <inheritdoc/>
     public ValueTask<bool> IsAllowedToCrawlAsync(Uri url, CrawlContext context, CancellationToken cancellationToken)
     {
         UrlFilterArguments.Validate(url, context);
 
-        return ValueTask.FromResult(!Entries.Any(entry => entry.Matches(url)));
+        return ValueTask.FromResult(!Entries.Contains(url));
     }
 }

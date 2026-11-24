@@ -1,4 +1,5 @@
-﻿using DungeonCrawler.Normalizers;
+﻿using DungeonCrawler.Models;
+using DungeonCrawler.Normalizers;
 using DungeonCrawler.PageParsers;
 using DungeonCrawler.ProgressHandlers;
 
@@ -19,9 +20,10 @@ public static class CrawlerBuilderExtensions
         /// </summary>
         /// <param name="allowedHosts">The whitelisted <c>host</c> or <c>host:port</c> entries; <see langword="null"/> or empty allows every host.</param>
         /// <param name="blockedHosts">The blacklisted <c>host</c> or <c>host:port</c> entries; <see langword="null"/> or empty blocks no host.</param>
+        /// <param name="configuration">The crawler settings; <see langword="null"/> uses the default <see cref="CrawlerConfiguration"/>.</param>
         /// <returns>The created crawler.</returns>
         /// <exception cref="ArgumentException">An entry is empty or is not a host with an optional port.</exception>
-        public static Crawler BuildDefault(IEnumerable<string>? allowedHosts = null, IEnumerable<string>? blockedHosts = null)
+        public static Crawler BuildDefault(IEnumerable<string>? allowedHosts = null, IEnumerable<string>? blockedHosts = null, CrawlerConfiguration? configuration = null)
         {
             var urlNormalizer = new UrlNormalizer();
             var urlFilter = UrlFilterBuilder.Configure()
@@ -38,6 +40,7 @@ public static class CrawlerBuilderExtensions
                 .WithLinkExtractor(new RegexLinkExtractor())
                 .WithCompletionCheck(CompletionCheckBuilder.Configure().CompleteAfterTime(CrawlerBuilder.DefaultTimeLimit).Build())
                 .WithProgressHandler(new ConsoleProgressHandler())
+                .WithConfiguration(configuration ?? new CrawlerConfiguration())
                 .Build();
         }
     }
